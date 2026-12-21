@@ -29,6 +29,13 @@ allow = [
   "Zlib",
 ]
 
+# sqlcipher-src bundles SQLite (blessing) and LibTomCrypt (WTFPL).
+# Limit these additional licenses to the two bundled versions in Cargo.lock.
+exceptions = [
+  { crate = "sqlcipher-src@421.0.0", allow = ["blessing", "WTFPL"] },
+  { crate = "sqlcipher-src@422.0.0", allow = ["blessing", "WTFPL"] },
+]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"

@@ -410,7 +410,7 @@ Los tamaños (S, M, L) solo comparan unas fases con otras. No hay semanas porque
 
 ### Fase 0. Pruebas que pueden cambiar el plan (S)
 
-Código desechable. Cada prueba tiene una salida si falla.
+El [informe de la fase 0](fase-0/README.md) recoge los resultados y las pruebas pendientes. Cada prueba tiene una salida si falla.
 
 | Prueba | Pasa si | Si falla |
 |---|---|---|
@@ -505,7 +505,7 @@ Servidor MCP, resúmenes y reglas sugeridas con IA, iMessage, Microsoft 365 y Te
 | Qué | Para cuándo | Espera o motivo |
 |---|---|---|
 | Número secundario de WhatsApp | Fase 0 | 48 horas de prueba, y 14 días en la fase 4 |
-| Dominios `acoro.app` y `acoro.dev`, y la organización `acoro-app` o `acorohq` en GitHub | Antes de la fase 1; mejor ya | Estaban libres el 21 de diciembre de 2026. El nombre va en el identificador de la app, el repo y los paquetes |
+| Dominio del sitio | Antes de publicar la web | Pendiente de elección. El código ya está en [GitHub](https://github.com/lozavajuandev/acoro) |
 | Token de Mattermost o app OAuth | Fase 0 | Lo que tarde el administrador |
 | Cliente OAuth o clave de aplicación para el correo | Fase 0 | Lo que tarde el administrador, si la cuenta es de una organización |
 | Respuesta de Anthropic sobre usar el adaptador con suscripción | Antes de publicar la fase 3 | Por definir |
