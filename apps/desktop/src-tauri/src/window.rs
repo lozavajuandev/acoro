@@ -27,7 +27,7 @@ pub fn open(app: &AppHandle, conversation: Option<String>) -> tauri::Result<()> 
         url.push_str(&encode(&id));
     }
     let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(url.into()))
-        .title("Acoro")
+        .title("Sielio Inbox")
         .inner_size(1080.0, 700.0)
         .min_inner_size(760.0, 480.0)
         .center();
@@ -42,7 +42,7 @@ pub fn open(app: &AppHandle, conversation: Option<String>) -> tauri::Result<()> 
     Ok(())
 }
 
-/// After the window is gone, Acoro lives only in the menu bar again.
+/// After the window is gone, Sielio Inbox lives only in the menu bar again.
 pub fn closed(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);

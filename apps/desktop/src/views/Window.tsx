@@ -3,6 +3,7 @@
 // conversation on the right. It follows docs/boceto.html.
 
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { Connections } from '../components/Connections';
 import { Approval } from '../components/Approval';
 import { Foot } from '../components/Foot';
 import { Icon } from '../components/Icons';
@@ -10,7 +11,7 @@ import { Reply } from '../components/Reply';
 import { HitRow, Row } from '../components/Row';
 import { Scene } from '../components/Scene';
 import { useTriage } from '../lib/actions';
-import { useApp, useSnapshot } from '../lib/app';
+import { useApp, useDrafts, useSnapshot } from '../lib/app';
 import { command, plainKey, SEARCH_ARIA, SEARCH_KEY, typing, useKeys } from '../lib/keys';
 import { clock, dayLabel, restEnds } from '../lib/time';
 import type { ConversationDetail, ConversationRow, SearchHit } from '../lib/types';
@@ -25,14 +26,18 @@ export function Window({ initial = null }: { initial?: string | null }) {
   const { api, t, now, lang, when } = useApp();
   const { snapshot, failed, refresh } = useSnapshot();
   const triage = useTriage();
+  const [managing, setManaging] = useState(false);
+  const native = api.manageSource && snapshot?.sources.every((source) => source.accountId.startsWith('live-'));
+  const es = lang === 'es';
   const root = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<Filter>('inbox');
   const [q, setQ] = useState('');
+  const onboarding = native && snapshot?.sources.length === 0 && !failed && !q.trim();
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   // undefined: nobody chose yet, so the first conversation of the list shows.
   const [cur, setCur] = useState<string | null | undefined>(initial ?? undefined);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const { drafts, updateDraft } = useDrafts(snapshot);
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
 
   const open = snapshot?.groups.flatMap((g) => g.rows.filter((r) => r.state === 'open')) ?? [];
@@ -113,7 +118,7 @@ export function Window({ initial = null }: { initial?: string | null }) {
     void triage.snooze(r);
   };
   const send = (r: ConversationRow, text: string) =>
-    void triage.reply(r, text).then((ok) => ok && setDrafts((d) => ({ ...d, [r.id]: '' })));
+    void triage.reply(r, text).then((ok) => ok && updateDraft(r, ''));
   const reopen = (r: ConversationRow) =>
     void triage.run(r.id, async () => {
       await api.reopen(r.id);
@@ -141,6 +146,7 @@ export function Window({ initial = null }: { initial?: string | null }) {
   const retry = () => void triage.last?.retry?.().catch(() => triage.setLast({ text: t.failed }));
 
   useKeys(root, (e) => {
+    if (managing) return;
     if (command(e) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       search.current?.focus();
@@ -256,9 +262,9 @@ export function Window({ initial = null }: { initial?: string | null }) {
           {r.approval && answer}
           <Reply
             row={r}
-            draft={drafts[r.id] ?? ''}
+            draft={drafts[r.id]?.text ?? ''}
             busy={triage.busy.has(r.id)}
-            onDraft={(text) => setDrafts((d) => ({ ...d, [r.id]: text }))}
+            onDraft={(text) => updateDraft(r, text)}
             onSend={(text) => send(r, text)}
             onDone={() => done(r)}
             onSnooze={() => snooze(r)}
@@ -339,6 +345,12 @@ export function Window({ initial = null }: { initial?: string | null }) {
           {side('done', <Icon name="done" />, t.doneFilter, settled.length)}
           <h3>{t.sources}</h3>
           {snapshot?.sources.map((s) => side(s.accountId, <i className={s.lit ? 'lamp on' : 'lamp'} />, s.name, s.open))}
+          {native && (
+            <button type="button" onClick={() => setManaging(true)}>
+              <span className="slot" aria-hidden="true">+</span>
+              {es ? 'Conexiones' : 'Connections'}
+            </button>
+          )}
           {snapshot?.moment === 'rest' && (
             <p className="resting">
               <Icon name="moon" />
@@ -348,7 +360,16 @@ export function Window({ initial = null }: { initial?: string | null }) {
         </nav>
         <div className="listcol">
           <div className="list" role="region" aria-label={t.listLabel}>
-            {list}
+            {onboarding ? (
+              <div className="empty">
+                <Scene mood="day" arriving />
+                <h2>{es ? 'Tu primera conexión' : 'Your first connection'}</h2>
+                <p>{es ? 'Añade Gmail, Slack, Google Chat o Teams, o empieza un chat con OpenAI o Claude.' : 'Add Gmail, Slack, Google Chat or Teams, or start a chat with OpenAI or Claude.'}</p>
+                <button type="button" className="btn p" onClick={() => setManaging(true)}>
+                  {es ? 'Conectar fuente' : 'Connect a source'}
+                </button>
+              </div>
+            ) : list}
           </div>
           <Foot last={triage.last} onUndo={() => void undo()} onRetry={retry}>
             {snapshot && failed && (
@@ -362,9 +383,27 @@ export function Window({ initial = null }: { initial?: string | null }) {
           </Foot>
         </div>
         <section className="conv" aria-label={shown ? (shown.row.channel ?? shown.row.title) : undefined}>
-          {conv}
+          {onboarding ? <p className="none">{es ? 'Aquí verás la conversación que elijas.' : 'Your selected conversation will appear here.'}</p> : conv}
         </section>
       </div>
+      {managing && api.manageSource && snapshot && (
+        <Connections
+          manage={api.manageSource}
+          accounts={snapshot.sources.map((s) => s.accountId)}
+          selected={filter}
+          onClose={() => setManaging(false)}
+          onFinish={(id) => {
+            setManaging(false);
+            setQ('');
+            setHits(null);
+            setDetail(null);
+            setCur(undefined);
+            setFilter(id ?? 'inbox');
+            if (!id) triage.setLast(null);
+            void refresh();
+          }}
+        />
+      )}
     </main>
   );
 }

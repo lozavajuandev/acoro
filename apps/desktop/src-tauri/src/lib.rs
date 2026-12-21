@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Acoro's resident app: the mark in the menu bar, the panel under it, and the full window on
+//! Sielio Inbox's resident app: the mark in the menu bar, the panel under it, and the full window on
 //! demand.
 
 mod commands;
@@ -12,7 +12,7 @@ mod words;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 
-/// Starts Acoro.
+/// Starts Sielio Inbox.
 pub fn run() {
     tracing_subscriber::fmt()
         .with_env_filter(
@@ -26,6 +26,8 @@ pub fn run() {
 
     let app = builder
         .invoke_handler(tauri::generate_handler![
+            inbox::manage_source,
+            inbox::oauth_clients,
             inbox::snapshot,
             inbox::conversation,
             inbox::reply,
@@ -46,7 +48,7 @@ pub fn run() {
             commands::report,
         ])
         .setup(|app| {
-            // Acoro lives in the menu bar: no Dock icon until the window opens.
+            // Sielio Inbox lives in the menu bar: no Dock icon until the window opens.
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let handle = app.handle();
@@ -65,10 +67,10 @@ pub fn run() {
             }
         })
         .build(tauri::generate_context!())
-        .expect("Acoro could not start");
+        .expect("Sielio Inbox could not start");
 
     app.run(|_, event| {
-        // Closing the window does not quit: Acoro stays in the menu bar.
+        // Closing the window does not quit: Sielio Inbox stays in the menu bar.
         if let RunEvent::ExitRequested {
             api, code: None, ..
         } = event

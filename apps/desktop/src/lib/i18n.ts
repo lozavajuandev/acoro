@@ -43,7 +43,7 @@ export interface RestCounts {
 }
 
 const es = {
-  panelLabel: 'Panel de Acoro',
+  panelLabel: 'Panel de Sielio Inbox',
   list: joinEs,
   summary: (people: number, agents: number) => `${cap(whoEs(people, agents))} ${people + agents === 1 ? 'te espera' : 'te esperan'}.`,
   group: { needsYou: 'Te necesitan', agents: 'Agentes', rest: 'Lo demás' } as Record<string, string>,
@@ -94,8 +94,8 @@ const es = {
       unconfirmed: `Por confirmar si le llegó a ${name}`,
       failed: `No se envió a ${name}`,
     })[s],
-  failed: 'Acoro no pudo hacerlo. Vuelve a intentarlo.',
-  unreadable: 'Acoro no pudo leer tu bandeja.',
+  failed: 'Sielio Inbox no pudo hacerlo. Vuelve a intentarlo.',
+  unreadable: 'Sielio Inbox no pudo leer tu bandeja.',
   unreadableHint: 'Tus mensajes siguen en cada fuente.',
   notUpdated: 'No se pudo actualizar la bandeja.',
   allowed: (agent: string) => `Permitido una vez: ${agent} sigue trabajando`,
@@ -113,7 +113,7 @@ const es = {
   reviewNow: 'Revisar ahora',
   leftFor: (everything: boolean, day: string) => `${everything ? 'Todo queda' : 'Lo demás queda'} para ${day}.`,
   goodbye: (weekend: boolean): string => (weekend ? 'Buen fin de semana.' : 'Hasta mañana.'),
-  restUntil: (when: string) => `Acoro descansa hasta ${when}.`,
+  restUntil: (when: string) => `Sielio Inbox descansa hasta ${when}.`,
   restQuiet: 'Hasta entonces no te avisa.',
   forLater: (day: string, people: number, agents: number) => `Para ${day}: ${whoEs(people, agents)}.`,
   peek: 'Ver de todos modos',
@@ -126,7 +126,7 @@ const es = {
   outbox: (s: OutboxState) =>
     ({ queued: 'En cola', sending: 'Enviando', sent: 'Enviado', unconfirmed: 'Por confirmar', failed: 'No se envió' })[s],
   retry: 'Reintentar',
-  unconfirmedHint: 'Acoro revisa en la fuente si llegó antes de ofrecer otro envío.',
+  unconfirmedHint: 'Sielio Inbox revisa en la fuente si llegó antes de ofrecer otro envío.',
   reason: (r: Reason) =>
     ({
       directMessage: 'Mensaje directo sin responder.',
@@ -151,6 +151,8 @@ const es = {
       model: 'Modelos',
       telegram: 'Telegram',
       slack: 'Slack',
+      googleChat: 'Google Chat',
+      teams: 'Teams',
       other: 'Otras',
     })[s],
   searchPlaceholder: 'Buscar en todo, con o sin tildes',
@@ -176,7 +178,7 @@ const es = {
 export type Strings = typeof es;
 
 const en: Strings = {
-  panelLabel: 'Acoro panel',
+  panelLabel: 'Sielio Inbox panel',
   list: joinEn,
   summary: (people, agents) => `${cap(whoEn(people, agents))} ${people + agents === 1 ? 'is' : 'are'} waiting for you.`,
   group: { needsYou: 'Needs you', agents: 'Agents', rest: 'Everything else' },
@@ -227,8 +229,8 @@ const en: Strings = {
       unconfirmed: `Checking whether it reached ${name}`,
       failed: `Not sent to ${name}`,
     })[s],
-  failed: 'Acoro could not do that. Try again.',
-  unreadable: 'Acoro could not read your inbox.',
+  failed: 'Sielio Inbox could not do that. Try again.',
+  unreadable: 'Sielio Inbox could not read your inbox.',
   unreadableHint: 'Your messages are still in each source.',
   notUpdated: 'Could not update the inbox.',
   allowed: (agent) => `Allowed once: ${agent} keeps working`,
@@ -244,7 +246,7 @@ const en: Strings = {
   reviewNow: 'Review now',
   leftFor: (everything, day) => `${everything ? 'Everything waits' : 'The rest waits'} until ${day}.`,
   goodbye: (weekend) => (weekend ? 'Have a good weekend.' : 'See you tomorrow.'),
-  restUntil: (when) => `Acoro is resting until ${when}.`,
+  restUntil: (when) => `Sielio Inbox is resting until ${when}.`,
   restQuiet: 'Until then, it will not alert you.',
   forLater: (day, people, agents) => `For ${day}: ${whoEn(people, agents)}.`,
   peek: 'Look anyway',
@@ -256,7 +258,7 @@ const en: Strings = {
   youPrefix: 'You: ',
   outbox: (s) => ({ queued: 'Queued', sending: 'Sending', sent: 'Sent', unconfirmed: 'Unconfirmed', failed: 'Not sent' })[s],
   retry: 'Retry',
-  unconfirmedHint: 'Acoro checks the source for it before offering to send again.',
+  unconfirmedHint: 'Sielio Inbox checks the source for it before offering to send again.',
   reason: (r) =>
     ({
       directMessage: 'A direct message you have not answered.',
@@ -281,6 +283,8 @@ const en: Strings = {
       model: 'Models',
       telegram: 'Telegram',
       slack: 'Slack',
+      googleChat: 'Google Chat',
+      teams: 'Teams',
       other: 'Other',
     })[s],
   searchPlaceholder: 'Search everything, with or without accents',

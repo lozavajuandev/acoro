@@ -4,7 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Api } from './api';
 import { STRINGS, detectLang, type Lang, type Strings } from './i18n';
-import type { Snapshot } from './types';
+import type { ConversationRow, Snapshot } from './types';
 import { whenLabel } from './time';
 
 interface AppState {
@@ -99,3 +99,30 @@ export function useSnapshot(): { snapshot: Snapshot | null; failed: boolean; ref
 }
 
 export const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+
+// Conversation IDs are unique within a session. Drop the draft when its source is removed,
+// including in the panel, which stays mounted while hidden.
+export function useDrafts(snapshot: Snapshot | null) {
+  const [drafts, setDrafts] = useState<Record<string, { accountId: string; text: string }>>({});
+  useEffect(() => {
+    if (!snapshot) return;
+    const ids = new Set(snapshot.sources.map((s) => s.accountId));
+    setDrafts((prev) => {
+      const removed = Object.keys(prev).filter((key) => !ids.has(prev[key].accountId));
+      if (!removed.length) return prev;
+      const next = { ...prev };
+      for (const key of removed) delete next[key];
+      return next;
+    });
+  }, [snapshot]);
+  const updateDraft = (row: ConversationRow, text: string) => {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      if (text) next[row.id] = { accountId: row.accountId, text };
+      else delete next[row.id];
+      return next;
+    });
+  };
+  return { drafts, updateDraft };
+}

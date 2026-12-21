@@ -116,7 +116,7 @@ describe('panel at the close of the day', () => {
 describe('panel at rest', () => {
   test('stays quiet until the workday, and can be looked at anyway', async () => {
     const { user } = setup(21, 40);
-    expect(await screen.findByText('Acoro descansa hasta el lunes a las 8:00.')).toBeTruthy();
+    expect(await screen.findByText('Sielio Inbox descansa hasta el lunes a las 8:00.')).toBeTruthy();
     expect(screen.getByText('Para el lunes: tres personas y dos agentes.')).toBeTruthy();
     expect(screen.getByText('Sin avisos hasta el lunes a las 8:00')).toBeTruthy();
     await user.keyboard('e');
@@ -124,7 +124,7 @@ describe('panel at rest', () => {
     expect(await screen.findByText('Tres personas y dos agentes te esperan.')).toBeTruthy();
     expect(screen.getByText('En descanso hasta el lunes')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Volver al descanso' }));
-    expect(await screen.findByText('Acoro descansa hasta el lunes a las 8:00.')).toBeTruthy();
+    expect(await screen.findByText('Sielio Inbox descansa hasta el lunes a las 8:00.')).toBeTruthy();
   });
 });
 
@@ -147,13 +147,13 @@ describe('panel when the inbox cannot be read', () => {
 
   test('says so instead of all clear, and Reintentar reads it again', async () => {
     const { core, user } = broken();
-    expect(await screen.findByText('Acoro no pudo leer tu bandeja.')).toBeTruthy();
+    expect(await screen.findByText('Sielio Inbox no pudo leer tu bandeja.')).toBeTruthy();
     expect(screen.getByText('Tus mensajes siguen en cada fuente.')).toBeTruthy();
     expect(screen.queryByText('Todo al día.')).toBeNull();
     core.down = false;
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByText('Tres personas y dos agentes te esperan.')).toBeTruthy();
-    expect(screen.queryByText('Acoro no pudo leer tu bandeja.')).toBeNull();
+    expect(screen.queryByText('Sielio Inbox no pudo leer tu bandeja.')).toBeNull();
   });
 
   test('a later failure keeps the last read and says it may be old', async () => {

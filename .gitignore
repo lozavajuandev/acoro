@@ -21,3 +21,7 @@ dist/
 /site/
 *.key
 *.db*unreadable
+
+# OAuth desktop registration downloads
+client_secret*.json
+credentials.json

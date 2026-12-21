@@ -1,30 +1,30 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Acoro: a reception console. The tokens and components follow DESIGN.md. */
+/* Sielio Inbox: a reception console. The tokens and components follow DESIGN.md. */
 
 :root {
   color-scheme: light dark;
   --serif: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  /* Office-equipment neutrals: a gray body holding light keys. */
-  --body: light-dark(#F0F1F2, #17181A);
-  --plate: light-dark(#FFFFFF, #1F2022);
-  --raise: light-dark(#F6F6F7, #26272A);
-  --press: light-dark(#ECEDEF, #2C2E31);
-  --rule: light-dark(#E6E7E9, #2B2D30);
-  --line: light-dark(#D2D4D7, #3C3F43);
+  /* Sielio paper and ink: a warm body holding light keys. */
+  --body: light-dark(#F1F0EB, #171817);
+  --plate: light-dark(#FFFFFF, #222420);
+  --raise: light-dark(#F8F7F3, #2D302C);
+  --press: light-dark(#ECEBE5, #343732);
+  --rule: light-dark(#E7E5DC, #343731);
+  --line: light-dark(#D9D7CC, #434640);
   /* An unlit lamp's ring must hold 3:1 on every row background. */
   --edge: light-dark(#808489, #777B80);
-  --ink: light-dark(#141517, #F3F3F4);
-  --text: light-dark(#35383C, #D4D6D9);
-  --muted: light-dark(#5F6368, #A1A5AA);
-  /* The lamp is Acoro's only color, and it says one thing: someone is waiting. */
+  --ink: light-dark(#222420, #F7F6F0);
+  --text: light-dark(#40423C, #DBDCD4);
+  --muted: light-dark(#5E6258, #ACB0A5);
+  /* The lamp is Sielio Inbox's only color, and it says one thing: someone is waiting. */
   --lamp: light-dark(#C98200, #F0A63A);
   --lamp-edge: light-dark(#9A6400, #F6C57A);
   --hold: light-dark(#9A6400, #F0A63A);
   /* The landscape stays a mid gray; in dark mode it is never the brightest thing. */
-  --scene: light-dark(#40444A, #868A8F);
-  --shade: light-dark(#14171C38, #000000B3);
+  --scene: light-dark(#3F5145, #92A094);
+  --shade: light-dark(#28231626, #000000B3);
   --ease: cubic-bezier(.16, 1, .3, 1);
   --r: 5px;
 }
@@ -182,3 +182,27 @@ button.line:hover { background: var(--raise); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Local sources, available only in the native window. */
+.connections { width: min(474px, 95vw); max-height: 94vh; padding: 22px; background: var(--plate); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 40px var(--shade); }
+.connections::backdrop { background: var(--shade); }
+.connections header { display: flex; justify-content: space-between; align-items: center; }
+.connections h2 { font: 500 25px/1.2 var(--serif); }
+.connections h3 { font-size: 14px; }
+.connections p { color: var(--muted); margin-top: 7px; text-wrap: pretty; }
+.connections p[role="alert"] { color: var(--ink); border-left: 2px solid var(--edge); padding-left: 8px; }
+.providers { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; background: var(--body); border-radius: 8px; margin: 18px 0; }
+.providers button { padding: 6px 0; border-radius: var(--r); color: var(--muted); }
+.providers button:hover { color: var(--ink); }
+.providers button[aria-pressed="true"] { background: var(--plate); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px var(--shade); }
+.connections form { display: grid; gap: 11px; margin-top: 14px; }
+.connections label { font-weight: 500; }
+.connections input { display: block; width: 100%; padding: 7px 9px; background: var(--raise); border: 1px solid var(--line); border-radius: var(--r); margin-top: 4px; font-weight: 400; }
+.connections form .btn { justify-self: start; margin-top: 3px; }
+.connections .acts { margin-top: 16px; }
+
+.connections details { padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--r); }
+.connections summary { font-weight: 500; }
+.connections details label { display: block; margin-top: 10px; }
+.connections details p { font-size: 12px; user-select: text; -webkit-user-select: text; }
+.connections .manual { display: block; margin-top: 12px; }

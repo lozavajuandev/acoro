@@ -587,17 +587,31 @@ impl Inbox {
     /// Opens the database and starts the background work. Accounts start
     /// with [`Inbox::register_account`].
     pub async fn open(config: InboxConfig) -> Result<Inbox> {
+        let path = config.db_path.clone();
+        let key = config.key;
+        let store = tokio::task::spawn_blocking(move || Store::open(&path, &key))
+            .await
+            .map_err(|_| CoreError::Closed)??;
+        Self::start(config, store)
+    }
+
+    /// Session-only connections never touch the demo database or its on-disk key.
+    pub async fn session() -> Result<Inbox> {
+        let store = tokio::task::spawn_blocking(Store::open_in_memory)
+            .await
+            .map_err(|_| CoreError::Closed)??;
+        Self::start(InboxConfig::new(PathBuf::new(), [0; KEY_LEN]), store)
+    }
+
+    fn start(config: InboxConfig, store: Store) -> Result<Inbox> {
         let InboxConfig {
-            db_path,
-            key,
+            db_path: _,
+            key: _,
             settings,
             clock,
             moment_override,
             housekeeping_every,
         } = config;
-        let store = tokio::task::spawn_blocking(move || Store::open(&db_path, &key))
-            .await
-            .map_err(|_| CoreError::Closed)??;
         let (events, _) = broadcast::channel(EVENTS_CAPACITY);
         let shared = Arc::new(Shared {
             store: Arc::new(Mutex::new(store)),
@@ -634,6 +648,51 @@ impl Inbox {
             shared,
             _open: open,
         })
+    }
+
+    /// Recover model context without marking anything read. Never start a new
+    /// billable request on launch. Unsent prompts require a manual retry.
+    pub async fn resume_model(&self, id: &str) -> Result<Vec<MessageView>> {
+        let id = id.to_owned();
+        let now = self.shared.now_ms();
+        self.shared
+            .write(move |w| {
+                let Some(account) = w.account(&id)? else {
+                    return Ok(vec![]);
+                };
+                if account.source != "model" {
+                    return Err(CoreError::Invalid("not a model".into()));
+                }
+                for item in w.outbox_work(account.key)? {
+                    if item.kind == OutboxKind::Message && item.state == OutboxStatus::Queued {
+                        w.set_outbox_state(&item.id, OutboxStatus::Failed, None, now)?;
+                    }
+                }
+                let Some(chat) = w.conversation_by_remote(account.key, "chat")? else {
+                    return Ok(vec![]);
+                };
+                Ok(detail(w, chat.id)?.messages)
+            })
+            .await
+    }
+
+    /// Stop the worker and discard local messages and credentials for one source.
+    pub async fn disconnect(&self, id: &str) -> Result<()> {
+        if let Some(worker) = lock(&self.shared.workers).remove(id) {
+            worker.abort();
+        }
+        lock(&self.shared.accounts).remove(id);
+        let id = id.to_owned();
+        self.shared
+            .write(move |w| {
+                if let Some(account) = w.account(&id)? {
+                    w.delete_account(account.key)?;
+                }
+                Ok(())
+            })
+            .await?;
+        self.shared.emit(CoreEvent::InboxChanged);
+        Ok(())
     }
 
     /// Starts an account with its built-in connector: `initialize`, then

@@ -15,23 +15,23 @@ pub struct Words {
 
 const ES: Words = Words {
     open_window: "Abrir la ventana",
-    quit: "Salir de Acoro",
-    all_clear: "Acoro: todo al día",
-    resting: "Acoro: en descanso",
+    quit: "Salir de Sielio Inbox",
+    all_clear: "Sielio Inbox: todo al día",
+    resting: "Sielio Inbox: en descanso",
     waiting: |n| match n {
-        1 => "Acoro: una conversación te necesita".to_string(),
-        n => format!("Acoro: {n} conversaciones te necesitan"),
+        1 => "Sielio Inbox: una conversación te necesita".to_string(),
+        n => format!("Sielio Inbox: {n} conversaciones te necesitan"),
     },
 };
 
 const EN: Words = Words {
     open_window: "Open the window",
-    quit: "Quit Acoro",
-    all_clear: "Acoro: all clear",
-    resting: "Acoro: resting",
+    quit: "Quit Sielio Inbox",
+    all_clear: "Sielio Inbox: all clear",
+    resting: "Sielio Inbox: resting",
     waiting: |n| match n {
-        1 => "Acoro: one conversation needs you".to_string(),
-        n => format!("Acoro: {n} conversations need you"),
+        1 => "Sielio Inbox: one conversation needs you".to_string(),
+        n => format!("Sielio Inbox: {n} conversations need you"),
     },
 };
 

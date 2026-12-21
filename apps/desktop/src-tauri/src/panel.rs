@@ -63,7 +63,7 @@ mod native {
     pub fn create(app: &AppHandle) -> tauri::Result<()> {
         let panel = PanelBuilder::<_, InboxPanel>::new(app, LABEL)
             .url(url())
-            .title("Acoro")
+            .title("Sielio Inbox")
             .level(PanelLevel::Status)
             // Over every space and over apps in full screen, out of the window cycle.
             .collection_behavior(
@@ -129,7 +129,7 @@ mod native {
     // Elsewhere the panel is a borderless window that stays on top and hides when it loses focus.
     pub fn create(app: &AppHandle) -> tauri::Result<()> {
         let window = WebviewWindowBuilder::new(app, LABEL, url())
-            .title("Acoro")
+            .title("Sielio Inbox")
             .inner_size(WIDTH, MIN_HEIGHT * 4.0)
             .decorations(false)
             .transparent(true)

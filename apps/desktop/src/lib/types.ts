@@ -3,7 +3,7 @@
 
 export type Moment = 'work' | 'close' | 'rest';
 export type GroupKind = 'needsYou' | 'agents' | 'rest';
-export type SourceKind = 'mattermost' | 'mail' | 'whatsapp' | 'agent' | 'model' | 'telegram' | 'slack' | 'other';
+export type SourceKind = 'mattermost' | 'mail' | 'whatsapp' | 'agent' | 'model' | 'telegram' | 'slack' | 'googleChat' | 'teams' | 'other';
 export type Lamp = 'on' | 'hold' | 'off';
 export type TriageState = 'open' | 'snoozed' | 'done';
 export type OutboxState = 'queued' | 'sending' | 'sent' | 'unconfirmed' | 'failed';

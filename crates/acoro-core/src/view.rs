@@ -49,6 +49,10 @@ pub enum SourceKind {
     Telegram,
     /// Slack.
     Slack,
+    /// Google Chat.
+    GoogleChat,
+    /// Microsoft Teams.
+    Teams,
     /// Any other source.
     Other,
 }
@@ -64,6 +68,8 @@ impl SourceKind {
             SourceKind::Model => "model",
             SourceKind::Telegram => "telegram",
             SourceKind::Slack => "slack",
+            SourceKind::GoogleChat => "googleChat",
+            SourceKind::Teams => "teams",
             SourceKind::Other => "other",
         }
     }
@@ -78,6 +84,8 @@ impl SourceKind {
             "model" => SourceKind::Model,
             "telegram" => SourceKind::Telegram,
             "slack" => SourceKind::Slack,
+            "googleChat" => SourceKind::GoogleChat,
+            "teams" => SourceKind::Teams,
             _ => SourceKind::Other,
         }
     }

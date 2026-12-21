@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The inbox behind the views. Until the first real connector lands, Acoro opens a development
-//! inbox: a database of its own that the fake connector fills with a fictional workday.
+//! Local encrypted sources and an explicitly separate fictional demo.
+use acoro_connector_live::{Connections, Provider};
 
 use std::io::Write;
 use std::path::Path;
@@ -25,11 +25,18 @@ pub fn start(app: &AppHandle) -> anyhow::Result<()> {
     let dir = app
         .path()
         .app_data_dir()
-        .context("no data folder for Acoro")?;
+        .context("no data folder for Sielio Inbox")?;
     std::fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
     // ACORO_LIVE=1 makes the fictional day go on: a new message every few seconds.
     let live = std::env::var_os("ACORO_LIVE").is_some();
-    let inbox = tauri::async_runtime::block_on(open_dev(&dir, live))?;
+    let inbox = if live || std::env::var_os("ACORO_DEMO").is_some() {
+        tauri::async_runtime::block_on(open_dev(&dir, live))?
+    } else {
+        let (sources,inbox)=tauri::async_runtime::block_on(Connections::open(&dir))
+            .map_err(|kind|anyhow::anyhow!("Cannot open the encrypted inbox ({kind}). Check the system keyring and close other instances."))?;
+        app.manage(sources);
+        inbox
+    };
     let events = inbox.subscribe();
     app.manage(inbox);
     tauri::async_runtime::spawn(forward(app.clone(), events));
@@ -96,6 +103,13 @@ pub async fn conversation(inbox: State<'_, Inbox>, id: String) -> Answer<Convers
 
 #[tauri::command]
 pub async fn reply(inbox: State<'_, Inbox>, id: String, text: String) -> Answer<MessageView> {
+    let detail = inbox.conversation(&id).await.map_err(failed)?;
+    if matches!(
+        detail.row.account_id.as_str(),
+        "live-gmail" | "live-slack" | "live-googlechat" | "live-teams"
+    ) {
+        return Err("read_only".into());
+    }
     inbox.reply(&id, &text).await.map_err(failed)
 }
 
@@ -156,6 +170,62 @@ pub async fn undo_defer(inbox: State<'_, Inbox>, token: String) -> Answer<()> {
 #[tauri::command]
 pub async fn set_moment_override(inbox: State<'_, Inbox>, moment: Option<Moment>) -> Answer<()> {
     inbox.set_moment_override(moment).await.map_err(failed)
+}
+
+/// Only public registration IDs, never a token or a desktop secret.
+#[tauri::command]
+pub async fn oauth_clients(sources: State<'_, Connections>) -> Answer<serde_json::Value> {
+    let google = sources.google_id().await;
+    Ok(serde_json::json!({
+        "gmail": google,
+        "googlechat": google,
+        "teams": Provider::Teams.client_id(),
+        "slack": Provider::Slack.client_id(),
+    }))
+}
+
+// Only the full local window may configure providers. Never forward raw provider errors.
+#[tauri::command]
+pub async fn manage_source(
+    window: tauri::WebviewWindow,
+    inbox: State<'_, Inbox>,
+    provider: Provider,
+    action: String,
+    target: Option<String>,
+    secret: Option<String>,
+    client_id: Option<String>,
+) -> Result<(), &'static str> {
+    if window.label() != crate::window::LABEL {
+        return Err("invalid");
+    }
+    let sources = window.try_state::<Connections>().ok_or("demo")?;
+    match action.as_str() {
+        "connect" => {
+            sources
+                .connect(
+                    &inbox,
+                    provider,
+                    target.ok_or("invalid")?,
+                    secret.ok_or("invalid")?,
+                )
+                .await
+        }
+        "oauth" => {
+            sources
+                .oauth(
+                    &inbox,
+                    provider,
+                    target.unwrap_or_default(),
+                    client_id.unwrap_or_default(),
+                    secret.unwrap_or_default(),
+                )
+                .await
+        }
+        "cancel" => sources.cancel().await,
+        "refresh" => sources.refresh(provider).await,
+        "disconnect" => sources.remove(&inbox, provider).await,
+        _ => Err("invalid"),
+    }
 }
 
 mod key {

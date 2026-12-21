@@ -14,7 +14,16 @@ import type {
   Snapshot,
 } from './types';
 
+export type Provider = 'openai' | 'claude' | 'slack' | 'gmail' | 'googlechat' | 'teams';
+export type SourceRequest = { provider: Provider } & (
+  | { action: 'connect'; target: string; secret: string }
+  | { action: 'oauth'; clientId: string; target?: string; secret?: string }
+  | { action: 'refresh' | 'disconnect' | 'cancel' }
+);
+
 export interface Api {
+  oauthClients?(): Promise<Partial<Record<Provider, string | null>>>;
+  manageSource?(input: SourceRequest): Promise<void>;
   snapshot(): Promise<Snapshot>;
   conversation(id: string): Promise<ConversationDetail>;
   reply(id: string, text: string): Promise<MessageView>;
@@ -65,6 +74,8 @@ async function tauriApi(): Promise<Api> {
     };
   };
   return {
+    oauthClients: () => invoke('oauth_clients'),
+    manageSource: (input) => invoke('manage_source', { ...input }),
     snapshot: () => invoke('snapshot'),
     conversation: (id) => invoke('conversation', { id }),
     reply: (id, text) => invoke('reply', { id, text }),

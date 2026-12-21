@@ -9,7 +9,7 @@ import { Reply } from '../components/Reply';
 import { Row } from '../components/Row';
 import { Scene } from '../components/Scene';
 import { useTriage } from '../lib/actions';
-import { reducedMotion, useApp, useSnapshot } from '../lib/app';
+import { reducedMotion, useApp, useDrafts, useSnapshot } from '../lib/app';
 import type { RestCounts } from '../lib/i18n';
 import { command, plainKey, typing, useKeys } from '../lib/keys';
 import { dayLabel, nextWorkday, restEnds, weekendAhead } from '../lib/time';
@@ -29,7 +29,7 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
   const foot = useRef<HTMLDivElement>(null);
   // undefined: nobody chose yet, so the first line opens during the workday.
   const [sel, setSel] = useState<string | null | undefined>(undefined);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const { drafts, updateDraft } = useDrafts(snapshot);
   const [peek, setPeek] = useState(false);
   const [closing, setClosing] = useState(true);
   const [moved, setMoved] = useState(false);
@@ -86,7 +86,7 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
   const send = (r: ConversationRow, text: string) => {
     moveOn(r.id);
     // The draft stays until the core has the reply in its outbox.
-    void triage.reply(r, text).then((ok) => ok && setDrafts((d) => ({ ...d, [r.id]: '' })));
+    void triage.reply(r, text).then((ok) => ok && updateDraft(r, ''));
   };
   const defer = () =>
     void triage.run('defer', async () => {
@@ -201,9 +201,9 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
             ) : (
               <Reply
                 row={r}
-                draft={drafts[r.id] ?? ''}
+                draft={drafts[r.id]?.text ?? ''}
                 busy={triage.busy.has(r.id)}
-                onDraft={(text) => setDrafts((d) => ({ ...d, [r.id]: text }))}
+                onDraft={(text) => updateDraft(r, text)}
                 onSend={(text) => send(r, text)}
                 onDone={() => done(r)}
                 onSnooze={() => snooze(r)}
@@ -230,6 +230,22 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
         </div>
       </div>
     );
+  } else if (api.manageSource && snapshot?.sources.length === 0 && !failed) {
+    body = (
+      <>
+        <Scene mood="day" arriving />
+        <div className="calm">
+          <h2>Sielio Inbox</h2>
+          <p>{lang === 'es' ? 'Conecta tu correo, tus chats de trabajo y tus modelos de IA.' : 'Connect your email, work chats and AI models.'}</p>
+          <div className="acts">
+            <button type="button" className="btn p" onClick={() => void api.openWindow()}>
+              {lang === 'es' ? 'Abrir Inbox' : 'Open Inbox'}
+            </button>
+          </div>
+        </div>
+      </>
+    );
+    status = lang === 'es' ? 'Sin fuentes conectadas' : 'No sources connected';
   } else if (snapshot && resting) {
     const back = restEnds(now);
     body = (

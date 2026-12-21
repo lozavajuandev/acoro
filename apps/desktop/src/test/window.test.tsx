@@ -62,7 +62,7 @@ describe('window when the inbox cannot be read', () => {
       </AppProvider>,
     );
     const list = await screen.findByRole('region', { name: 'Conversaciones' });
-    expect(await within(list).findByText('Acoro no pudo leer tu bandeja.')).toBeTruthy();
+    expect(await within(list).findByText('Sielio Inbox no pudo leer tu bandeja.')).toBeTruthy();
     expect(within(list).getByRole('button', { name: 'Reintentar' })).toBeTruthy();
     expect(screen.queryByText('Todo al día.')).toBeNull();
   });
