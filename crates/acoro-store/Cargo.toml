@@ -1,0 +1,30 @@
+[package]
+name = "acoro-store"
+description = "Encrypted local database of Acoro: schema, migrations and search."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+# SQLCipher needs a crypto library. macOS and iOS use CommonCrypto from the
+# system and Linux links the system OpenSSL (libssl-dev). Windows has no
+# system OpenSSL, so it builds one from source.
+[target.'cfg(windows)'.dependencies]
+rusqlite = { workspace = true, features = ["bundled-sqlcipher-vendored-openssl"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[example]]
+name = "s5-bench"
+path = "examples/s5_bench.rs"
+
+[lints]
+workspace = true

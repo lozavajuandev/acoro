@@ -1,0 +1,2057 @@
+{
+  "$defs": {
+    "AgentState": {
+      "description": "State of an agent session.\n\nAn unknown value is read as `working`, which does not ask for the person.",
+      "oneOf": [
+        {
+          "const": "waiting",
+          "description": "The agent finished its turn and waits for the person.",
+          "type": "string"
+        },
+        {
+          "const": "ended",
+          "description": "The session ended.",
+          "type": "string"
+        },
+        {
+          "const": "working",
+          "description": "The agent is working on its turn.",
+          "type": "string"
+        }
+      ]
+    },
+    "ApprovalDecision": {
+      "description": "Answer to an approval. There is no \"allow always\": every command is\nallowed once or rejected.",
+      "oneOf": [
+        {
+          "const": "once",
+          "description": "Run the command this one time.",
+          "type": "string"
+        },
+        {
+          "const": "reject",
+          "description": "Do not run the command.",
+          "type": "string"
+        }
+      ]
+    },
+    "ApprovalOutcome": {
+      "description": "How an approval ended, as reported by the agent.\n\nAn unknown value is read as `cancelled`.",
+      "oneOf": [
+        {
+          "const": "approved",
+          "description": "The command was allowed.",
+          "type": "string"
+        },
+        {
+          "const": "rejected",
+          "description": "The command was rejected.",
+          "type": "string"
+        },
+        {
+          "const": "expired",
+          "description": "Nobody answered in time.",
+          "type": "string"
+        },
+        {
+          "const": "cancelled",
+          "description": "The agent withdrew the request.",
+          "type": "string"
+        }
+      ]
+    },
+    "ApprovalRequest": {
+      "description": "An agent asks to run a command (`approval.request`).",
+      "properties": {
+        "agent": {
+          "description": "Name of the agent.",
+          "type": "string"
+        },
+        "approvalId": {
+          "description": "Id of the request at the source.",
+          "type": "string"
+        },
+        "command": {
+          "description": "The full command, exactly as it would run.",
+          "type": "string"
+        },
+        "conversationId": {
+          "description": "Agent session at the source.",
+          "type": "string"
+        },
+        "cwd": {
+          "description": "Folder where it would run.",
+          "type": "string"
+        },
+        "description": {
+          "description": "What the agent says about it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expiresAt": {
+          "description": "When it stops being valid (RFC 3339), if it expires.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requestedAt": {
+          "description": "When it was asked (RFC 3339).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approvalId",
+        "conversationId",
+        "agent",
+        "command",
+        "cwd",
+        "requestedAt"
+      ],
+      "type": "object"
+    },
+    "ApprovalResolved": {
+      "description": "An approval ended (`approval.resolved`).",
+      "properties": {
+        "approvalId": {
+          "description": "Id of the request at the source.",
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/$defs/ApprovalOutcome",
+          "description": "How it ended."
+        },
+        "resolvedAt": {
+          "description": "When it ended (RFC 3339).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "approvalId",
+        "outcome"
+      ],
+      "type": "object"
+    },
+    "ApprovalRespondParams": {
+      "description": "Parameters of `approval/respond`.",
+      "properties": {
+        "approvalId": {
+          "description": "Id of the request at the source.",
+          "type": "string"
+        },
+        "clientId": {
+          "description": "Id the app chose for this answer, for its audit log. When the result\nof an answer was lost, the app sends it again with the same id: the\nconnector must not answer twice, and replies with success if this\nanswer already arrived.",
+          "type": "string"
+        },
+        "decision": {
+          "$ref": "#/$defs/ApprovalDecision",
+          "description": "Allow once or reject."
+        }
+      },
+      "required": [
+        "approvalId",
+        "decision",
+        "clientId"
+      ],
+      "type": "object"
+    },
+    "ArchiveParams": {
+      "description": "Parameters of `conversation/archive`.",
+      "properties": {
+        "archived": {
+          "description": "`true` archives it; `false` brings it back to the inbox.",
+          "type": "boolean"
+        },
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversationId",
+        "archived"
+      ],
+      "type": "object"
+    },
+    "AttachmentFetchParams": {
+      "description": "Parameters of `attachment/fetch`.",
+      "properties": {
+        "attachmentId": {
+          "description": "Attachment at the source.",
+          "type": "string"
+        },
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        },
+        "messageId": {
+          "description": "Message at the source.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversationId",
+        "messageId",
+        "attachmentId"
+      ],
+      "type": "object"
+    },
+    "AttachmentFetchResult": {
+      "description": "Result of `attachment/fetch`.",
+      "properties": {
+        "mimeType": {
+          "description": "Media type.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "description": "Where the connector left the file, inside its own folder.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "size"
+      ],
+      "type": "object"
+    },
+    "AttachmentInfo": {
+      "description": "A file attached to a message, without its content.",
+      "properties": {
+        "id": {
+          "description": "Id of the attachment at the source.",
+          "type": "string"
+        },
+        "mimeType": {
+          "description": "Media type, such as `application/pdf`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "File name.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "AuthMethod": {
+      "description": "How a connector signs in to its source.",
+      "oneOf": [
+        {
+          "const": "token",
+          "description": "A personal access token.",
+          "type": "string"
+        },
+        {
+          "const": "oauth",
+          "description": "OAuth in the browser.",
+          "type": "string"
+        },
+        {
+          "const": "qr",
+          "description": "A QR code scanned from a phone.",
+          "type": "string"
+        },
+        {
+          "const": "code",
+          "description": "A code typed on another device.",
+          "type": "string"
+        },
+        {
+          "const": "form",
+          "description": "A form with fields, such as server, user and password.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "A method this version does not know.",
+          "type": "string"
+        }
+      ]
+    },
+    "AuthStartParams": {
+      "description": "Parameters of `auth/start`.",
+      "properties": {
+        "method": {
+          "$ref": "#/$defs/AuthMethod",
+          "description": "One of the methods in the manifest."
+        },
+        "values": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Values known beforehand, such as the server address.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "method"
+      ],
+      "type": "object"
+    },
+    "AuthStep": {
+      "description": "Next step of a sign-in, the result of `auth/start` and `auth/submit`.",
+      "oneOf": [
+        {
+          "description": "Open this address in the browser.",
+          "properties": {
+            "step": {
+              "const": "openUrl",
+              "type": "string"
+            },
+            "url": {
+              "description": "Address to open.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "step",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Show this QR code.",
+          "properties": {
+            "data": {
+              "description": "Content of the code.",
+              "type": "string"
+            },
+            "step": {
+              "const": "showQr",
+              "type": "string"
+            }
+          },
+          "required": [
+            "step",
+            "data"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Show this code to type on another device.",
+          "properties": {
+            "code": {
+              "description": "The code.",
+              "type": "string"
+            },
+            "step": {
+              "const": "showCode",
+              "type": "string"
+            }
+          },
+          "required": [
+            "step",
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Ask for these fields, then call `auth/submit`.",
+          "properties": {
+            "fields": {
+              "description": "Fields to ask for.",
+              "items": {
+                "$ref": "#/$defs/FormField"
+              },
+              "type": "array"
+            },
+            "step": {
+              "const": "form",
+              "type": "string"
+            }
+          },
+          "required": [
+            "step",
+            "fields"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Signed in.",
+          "properties": {
+            "displayName": {
+              "description": "Name of the account, such as an address or a user name.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "step": {
+              "const": "done",
+              "type": "string"
+            }
+          },
+          "required": [
+            "step"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "AuthSubmitParams": {
+      "description": "Parameters of `auth/submit`: what the person entered in the last step.",
+      "properties": {
+        "values": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "description": "Values by field name.",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "BackfillParams": {
+      "description": "Parameters of `conversation/backfill`: bring older history.",
+      "properties": {
+        "before": {
+          "description": "Bring messages older than this one; the newest ones when missing.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Most messages to bring.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "conversationId",
+        "limit"
+      ],
+      "type": "object"
+    },
+    "BackfillResult": {
+      "description": "Result of `conversation/backfill`. These events do not move the cursor.",
+      "properties": {
+        "complete": {
+          "description": "There is nothing older.",
+          "type": "boolean"
+        },
+        "events": {
+          "default": [],
+          "description": "The older messages, as events.",
+          "items": {
+            "$ref": "#/$defs/Event"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Body": {
+      "description": "Text of a message and the format it is written in.",
+      "properties": {
+        "format": {
+          "$ref": "#/$defs/BodyFormat",
+          "description": "How to read `text`."
+        },
+        "text": {
+          "description": "The text itself.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "text"
+      ],
+      "type": "object"
+    },
+    "BodyFormat": {
+      "description": "Format of a [`Body`]. An unknown format is read as plain text.",
+      "oneOf": [
+        {
+          "const": "markdown",
+          "description": "The common Markdown subset; each connector translates it for its source.",
+          "type": "string"
+        },
+        {
+          "const": "html",
+          "description": "HTML, as mail sends it. The app cleans it before showing it.",
+          "type": "string"
+        },
+        {
+          "const": "plain",
+          "description": "Plain text.",
+          "type": "string"
+        }
+      ]
+    },
+    "Capabilities": {
+      "description": "What a connector can do. The interface only shows these actions.\n\nEvery field is optional and false or `none` when missing.",
+      "properties": {
+        "approvals": {
+          "default": false,
+          "description": "The source asks for approvals (`approval.request`, `approval/respond`).",
+          "type": "boolean"
+        },
+        "archive": {
+          "default": false,
+          "description": "Conversations can be archived at the source (`conversation/archive`).",
+          "type": "boolean"
+        },
+        "attachments": {
+          "default": false,
+          "description": "Messages carry attachments (`attachment/fetch`, attachments in `message/send`).",
+          "type": "boolean"
+        },
+        "backfill": {
+          "default": false,
+          "description": "Older history can be brought on request (`conversation/backfill`).",
+          "type": "boolean"
+        },
+        "contacts": {
+          "default": false,
+          "description": "People can be searched (`contacts/search`).",
+          "type": "boolean"
+        },
+        "delete": {
+          "default": false,
+          "description": "Sent messages can be deleted (`message/delete`).",
+          "type": "boolean"
+        },
+        "doneAction": {
+          "$ref": "#/$defs/DoneAction",
+          "default": "none",
+          "description": "What *Done* does at the source."
+        },
+        "edit": {
+          "default": false,
+          "description": "Sent messages can be edited (`message/edit`).",
+          "type": "boolean"
+        },
+        "markRead": {
+          "default": false,
+          "description": "Conversations can be marked read at the source (`conversation/markRead`).",
+          "type": "boolean"
+        },
+        "mute": {
+          "default": false,
+          "description": "Conversations can be muted at the source (`conversation/mute`).",
+          "type": "boolean"
+        },
+        "reactions": {
+          "default": false,
+          "description": "Messages accept reactions (`message/react`).",
+          "type": "boolean"
+        },
+        "sendDedupe": {
+          "$ref": "#/$defs/DedupeMode",
+          "default": "none",
+          "description": "How a repeated send is avoided."
+        },
+        "threads": {
+          "default": false,
+          "description": "Replies can go to a thread.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "ConnectionStatus": {
+      "description": "State of the connection to a source.\n\nAn unknown value is read as `offline`.",
+      "oneOf": [
+        {
+          "const": "connected",
+          "description": "Connected and up to date.",
+          "type": "string"
+        },
+        {
+          "const": "connecting",
+          "description": "Connecting for the first time.",
+          "type": "string"
+        },
+        {
+          "const": "reconnecting",
+          "description": "Lost the connection and trying again.",
+          "type": "string"
+        },
+        {
+          "const": "needsReauth",
+          "description": "The credentials stopped working; the person has to sign in again.",
+          "type": "string"
+        },
+        {
+          "const": "offline",
+          "description": "Not connected.",
+          "type": "string"
+        }
+      ]
+    },
+    "ConnectorInfo": {
+      "description": "Who the connector is.",
+      "properties": {
+        "id": {
+          "description": "Same id as in the manifest.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name shown to the person.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Version of the connector.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "version"
+      ],
+      "type": "object"
+    },
+    "Contact": {
+      "description": "A person found with `contacts/search`.",
+      "properties": {
+        "address": {
+          "description": "Address, phone or handle.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Id at the source.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name to show.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "ContactsSearchParams": {
+      "description": "Parameters of `contacts/search`.",
+      "properties": {
+        "limit": {
+          "description": "Most results to return.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "query": {
+          "description": "What the person typed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query",
+        "limit"
+      ],
+      "type": "object"
+    },
+    "ContactsSearchResult": {
+      "description": "Result of `contacts/search`.",
+      "properties": {
+        "contacts": {
+          "description": "People found.",
+          "items": {
+            "$ref": "#/$defs/Contact"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "contacts"
+      ],
+      "type": "object"
+    },
+    "ConversationKind": {
+      "description": "What kind of conversation a source has.",
+      "oneOf": [
+        {
+          "const": "direct",
+          "description": "One-to-one chat with a person.",
+          "type": "string"
+        },
+        {
+          "const": "group",
+          "description": "Chat with several people, such as a WhatsApp group or a group message.",
+          "type": "string"
+        },
+        {
+          "const": "channel",
+          "description": "Channel with many members.",
+          "type": "string"
+        },
+        {
+          "const": "thread",
+          "description": "Thread inside a channel.",
+          "type": "string"
+        },
+        {
+          "const": "mail",
+          "description": "Mail thread.",
+          "type": "string"
+        },
+        {
+          "const": "agentSession",
+          "description": "Session with a coding agent.",
+          "type": "string"
+        },
+        {
+          "const": "modelChat",
+          "description": "Chat with a language model.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "A kind this version does not know. Treated like a group.",
+          "type": "string"
+        }
+      ]
+    },
+    "ConversationUpsert": {
+      "description": "A new or changed conversation (`conversation.upsert`).\n\nFields left out keep their stored value.",
+      "properties": {
+        "agentState": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Agent sessions: whether the agent works or waits for the person."
+        },
+        "archived": {
+          "description": "It is archived at the source, which closes it in the inbox. `false`\nafter `true` brings it back.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "conversationId": {
+          "description": "Id of the conversation at the source.",
+          "type": "string"
+        },
+        "counterpart": {
+          "description": "Direct chats and agent sessions: id of the other side.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "folder": {
+          "description": "Agent sessions: the folder where the agent works.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "following": {
+          "description": "Threads: the person follows it.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/ConversationKind",
+          "description": "What kind of conversation it is."
+        },
+        "muted": {
+          "description": "The person muted it at the source.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "readUpTo": {
+          "description": "Everything sent up to this time (RFC 3339) was read at the source,\nfor example on the phone.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "description": "Its name at the source: the person in a direct chat, the channel or\ngroup name, the mail subject, or the title of an agent session.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversationId",
+        "kind",
+        "title"
+      ],
+      "type": "object"
+    },
+    "DedupeMode": {
+      "description": "How a connector avoids sending a message twice.\n\nAn unknown value is read as `none`, the most careful choice.",
+      "oneOf": [
+        {
+          "const": "native",
+          "description": "The source accepts the `clientId` and ignores a repeated send with it.",
+          "type": "string"
+        },
+        {
+          "const": "lookup",
+          "description": "The connector can look for a sent message with `message/lookup`.",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "Neither: the app asks the person before trying again.",
+          "type": "string"
+        }
+      ]
+    },
+    "DoneAction": {
+      "description": "What *Done* does at the source, besides closing the conversation in the inbox.\n\nAn unknown value is read as `none`.",
+      "oneOf": [
+        {
+          "const": "markRead",
+          "description": "Mark the conversation as read at the source (Mattermost).",
+          "type": "string"
+        },
+        {
+          "const": "archive",
+          "description": "Archive the conversation at the source (mail).",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "Nothing at the source; it only leaves the inbox.",
+          "type": "string"
+        }
+      ]
+    },
+    "Empty": {
+      "description": "Result of methods that only report success, serialized as `{}`.",
+      "type": "object"
+    },
+    "Event": {
+      "description": "One change at the source, tagged by `type`.\n\nAn event with an unknown `type` is skipped, so connectors can send newer\nevents to an older app.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/MessageUpsert",
+          "description": "A message arrived or changed.",
+          "properties": {
+            "type": {
+              "const": "message.upsert",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/MessageDelete",
+          "description": "A message was deleted at the source.",
+          "properties": {
+            "type": {
+              "const": "message.delete",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ConversationUpsert",
+          "description": "A conversation appeared or changed.",
+          "properties": {
+            "type": {
+              "const": "conversation.upsert",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/IdentityUpsert",
+          "description": "The connector learned about a person or changed what it knows.",
+          "properties": {
+            "type": {
+              "const": "identity.upsert",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ApprovalRequest",
+          "description": "An agent asks for permission to run a command.",
+          "properties": {
+            "type": {
+              "const": "approval.request",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ApprovalResolved",
+          "description": "An approval ended: answered, expired or withdrawn.",
+          "properties": {
+            "type": {
+              "const": "approval.resolved",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "FormField": {
+      "description": "A field of a sign-in form.",
+      "properties": {
+        "label": {
+          "description": "Label, already in the person's language.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Key in `auth/submit`.",
+          "type": "string"
+        },
+        "secret": {
+          "description": "Hide what is typed.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "label"
+      ],
+      "type": "object"
+    },
+    "IdentityUpsert": {
+      "description": "A person as the source knows them (`identity.upsert`).",
+      "properties": {
+        "address": {
+          "description": "Address, phone or handle.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "contact": {
+          "description": "The person has them as a contact (saved number, address book, same team).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "identityId": {
+          "description": "Id of the person at the source.",
+          "type": "string"
+        },
+        "isMe": {
+          "description": "This identity is the person who owns the account.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Name to show.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "identityId",
+        "name"
+      ],
+      "type": "object"
+    },
+    "InitializeParams": {
+      "description": "Parameters of `initialize` (core to connector).",
+      "properties": {
+        "accountId": {
+          "description": "Local id of the account this connector serves.",
+          "type": "string"
+        },
+        "client": {
+          "$ref": "#/$defs/ProgramInfo",
+          "description": "The app that starts the connector."
+        },
+        "dataDir": {
+          "description": "Folder that belongs to this connector, for whatever it needs to keep.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dataKey": {
+          "description": "Key (hex) to encrypt what the connector keeps in `dataDir`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "locale": {
+          "description": "Language of the person, such as `es` or `en`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "protocolVersion": {
+          "description": "Protocol version the core speaks.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "client",
+        "accountId"
+      ],
+      "type": "object"
+    },
+    "InitializeResult": {
+      "description": "Result of `initialize`.",
+      "properties": {
+        "capabilities": {
+          "$ref": "#/$defs/Capabilities",
+          "default": {
+            "approvals": false,
+            "archive": false,
+            "attachments": false,
+            "backfill": false,
+            "contacts": false,
+            "delete": false,
+            "doneAction": "none",
+            "edit": false,
+            "markRead": false,
+            "mute": false,
+            "reactions": false,
+            "sendDedupe": "none",
+            "threads": false
+          },
+          "description": "What it can do."
+        },
+        "connector": {
+          "$ref": "#/$defs/ConnectorInfo",
+          "description": "The connector."
+        },
+        "protocolVersion": {
+          "description": "Protocol version the connector speaks.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "connector"
+      ],
+      "type": "object"
+    },
+    "Manifest": {
+      "description": "Connector manifest, written in TOML.",
+      "properties": {
+        "auth": {
+          "description": "Ways to sign in that the connector offers.",
+          "items": {
+            "$ref": "#/$defs/AuthMethod"
+          },
+          "type": "array"
+        },
+        "author": {
+          "description": "Who maintains the connector.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "command": {
+          "description": "Program and arguments that start the connector.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "description": {
+          "description": "One sentence about the source.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "homepage": {
+          "description": "Where its code and documentation live.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Reverse domain name that identifies the connector, such as `org.ejemplo.zulip`.",
+          "type": "string"
+        },
+        "license": {
+          "description": "SPDX license expression of the connector.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Name shown to the person.",
+          "type": "string"
+        },
+        "network": {
+          "description": "Hosts the connector connects to. `{name}` stands for a value the person\nenters, such as `{server_url}`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "protocol": {
+          "description": "Protocol version the connector speaks.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "version": {
+          "description": "Version of the connector (SemVer).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "version",
+        "protocol",
+        "command"
+      ],
+      "type": "object"
+    },
+    "MarkReadParams": {
+      "description": "Parameters of `conversation/markRead`.",
+      "properties": {
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        },
+        "upTo": {
+          "description": "Last message the person saw; everything up to it is read.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "conversationId"
+      ],
+      "type": "object"
+    },
+    "MessageDelete": {
+      "description": "A message deleted at the source (`message.delete`).",
+      "properties": {
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        },
+        "remoteId": {
+          "description": "Id of the message at the source.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversationId",
+        "remoteId"
+      ],
+      "type": "object"
+    },
+    "MessageDeleteParams": {
+      "description": "Parameters of `message/delete`.",
+      "properties": {
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        },
+        "remoteId": {
+          "description": "Message at the source.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversationId",
+        "remoteId"
+      ],
+      "type": "object"
+    },
+    "MessageEditParams": {
+      "description": "Parameters of `message/edit`.",
+      "properties": {
+        "body": {
+          "$ref": "#/$defs/Body",
+          "description": "New content."
+        },
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        },
+        "remoteId": {
+          "description": "Message at the source.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversationId",
+        "remoteId",
+        "body"
+      ],
+      "type": "object"
+    },
+    "MessageEditResult": {
+      "description": "Result of `message/edit`.",
+      "properties": {
+        "editedAt": {
+          "description": "When the source saved the edit (RFC 3339).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "editedAt"
+      ],
+      "type": "object"
+    },
+    "MessageLookupParams": {
+      "description": "Parameters of `message/lookup`: did a send with this `clientId` arrive?\n\nOnly for connectors that declare `sendDedupe: lookup`. The core calls it\nwhen a send had an uncertain result, before offering to try again.",
+      "properties": {
+        "body": {
+          "$ref": "#/$defs/Body",
+          "description": "The content that was sent, for sources that can only match by text."
+        },
+        "clientId": {
+          "description": "The `clientId` of the uncertain send.",
+          "type": "string"
+        },
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        },
+        "since": {
+          "description": "When the first attempt started (RFC 3339); nothing older can match.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversationId",
+        "clientId",
+        "body",
+        "since"
+      ],
+      "type": "object"
+    },
+    "MessageLookupResult": {
+      "description": "Result of `message/lookup`.",
+      "properties": {
+        "found": {
+          "description": "The message is at the source.",
+          "type": "boolean"
+        },
+        "remoteId": {
+          "description": "Its id at the source, when found.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sentAt": {
+          "description": "When the source accepted it (RFC 3339), when found.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "found"
+      ],
+      "type": "object"
+    },
+    "MessageReactParams": {
+      "description": "Parameters of `message/react`.",
+      "properties": {
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        },
+        "emoji": {
+          "description": "The reaction, as an emoji or the source's short name.",
+          "type": "string"
+        },
+        "remoteId": {
+          "description": "Message at the source.",
+          "type": "string"
+        },
+        "remove": {
+          "description": "Take the reaction away instead of adding it.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversationId",
+        "remoteId",
+        "emoji"
+      ],
+      "type": "object"
+    },
+    "MessageSendParams": {
+      "description": "Parameters of `message/send`.",
+      "properties": {
+        "attachments": {
+          "description": "Files to attach.",
+          "items": {
+            "$ref": "#/$defs/OutgoingAttachment"
+          },
+          "type": "array"
+        },
+        "body": {
+          "$ref": "#/$defs/Body",
+          "description": "Content."
+        },
+        "clientId": {
+          "description": "Id chosen by the app before touching the network. Sending again with\nthe same id must not create a second message when the connector\ndeclares `sendDedupe: native`.",
+          "type": "string"
+        },
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        },
+        "replyTo": {
+          "description": "Message being answered.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "conversationId",
+        "clientId",
+        "body"
+      ],
+      "type": "object"
+    },
+    "MessageSendResult": {
+      "description": "Result of `message/send`.",
+      "properties": {
+        "remoteId": {
+          "description": "Id of the message at the source.",
+          "type": "string"
+        },
+        "sentAt": {
+          "description": "When the source accepted it (RFC 3339).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "remoteId",
+        "sentAt"
+      ],
+      "type": "object"
+    },
+    "MessageUpsert": {
+      "description": "A new or changed message (`message.upsert`).\n\nA message is identified by `remoteId` within its account. Receiving the\nsame message again changes nothing, unless `editedAt` is newer.",
+      "properties": {
+        "attachments": {
+          "description": "Attached files, without their content.",
+          "items": {
+            "$ref": "#/$defs/AttachmentInfo"
+          },
+          "type": "array"
+        },
+        "author": {
+          "description": "Id of the author at the source.",
+          "type": "string"
+        },
+        "authorName": {
+          "description": "Name of the author, when the connector has it at hand.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "body": {
+          "$ref": "#/$defs/Body",
+          "description": "Content of the message."
+        },
+        "bulk": {
+          "description": "Mail: sent in bulk, such as a newsletter or a mailing list.",
+          "type": "boolean"
+        },
+        "clientId": {
+          "description": "The `clientId` of `message/send`, when this is a message sent from the\napp and the source echoes it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        },
+        "editedAt": {
+          "description": "When it was last edited (RFC 3339).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fromMe": {
+          "description": "The author is the person who owns the account.",
+          "type": "boolean"
+        },
+        "mentionsMe": {
+          "description": "It mentions the person.",
+          "type": "boolean"
+        },
+        "recipientCount": {
+          "description": "Mail: how many people received it in `To` and `Cc`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "remoteId": {
+          "description": "Id of the message at the source.",
+          "type": "string"
+        },
+        "replyTo": {
+          "description": "Id of the message this one answers or quotes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sentAt": {
+          "description": "When it was sent (RFC 3339).",
+          "type": "string"
+        },
+        "to": {
+          "description": "Ids of the direct recipients. Used for messages from the person, to\nknow whom they have written to.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "toMe": {
+          "description": "Mail: the person is in `To`, not only in `Cc`.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversationId",
+        "remoteId",
+        "author",
+        "sentAt",
+        "body"
+      ],
+      "type": "object"
+    },
+    "MuteParams": {
+      "description": "Parameters of `conversation/mute`.",
+      "properties": {
+        "conversationId": {
+          "description": "Conversation at the source.",
+          "type": "string"
+        },
+        "muted": {
+          "description": "`true` mutes it; `false` unmutes it.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversationId",
+        "muted"
+      ],
+      "type": "object"
+    },
+    "Notification": {
+      "description": "A call that expects no response, such as `status/changed`.",
+      "properties": {
+        "jsonrpc": {
+          "const": "2.0",
+          "description": "Always `\"2.0\"`.",
+          "type": "string"
+        },
+        "method": {
+          "description": "Name of the method.",
+          "type": "string"
+        },
+        "params": {
+          "description": "Parameters of the method."
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method"
+      ],
+      "type": "object"
+    },
+    "OutgoingAttachment": {
+      "description": "A file to attach to an outgoing message.",
+      "properties": {
+        "mimeType": {
+          "description": "Media type, if known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "File name to show.",
+          "type": "string"
+        },
+        "path": {
+          "description": "Path of the file on this computer.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "name"
+      ],
+      "type": "object"
+    },
+    "ProgramInfo": {
+      "description": "Name and version of a program.",
+      "properties": {
+        "name": {
+          "description": "Name of the program.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Its version.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "type": "object"
+    },
+    "Request": {
+      "description": "A call that expects a response.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RequestId",
+          "description": "Chosen by the caller and echoed in the response."
+        },
+        "jsonrpc": {
+          "const": "2.0",
+          "description": "Always `\"2.0\"`.",
+          "type": "string"
+        },
+        "method": {
+          "description": "Name of the method, such as `message/send`.",
+          "type": "string"
+        },
+        "params": {
+          "description": "Parameters of the method. Their shape depends on the method."
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "type": "object"
+    },
+    "RequestId": {
+      "anyOf": [
+        {
+          "description": "A number, which is what Acoro sends.",
+          "format": "int64",
+          "type": "integer"
+        },
+        {
+          "description": "A string, which JSON-RPC also allows.",
+          "type": "string"
+        }
+      ],
+      "description": "Identifier that ties a response to its request."
+    },
+    "Response": {
+      "description": "The answer to a [`Request`]: exactly one of `result` and `error` is set.",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RpcError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why the method failed, when it failed."
+        },
+        "id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RequestId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The id of the request, or `null` when it could not be read."
+        },
+        "jsonrpc": {
+          "const": "2.0",
+          "description": "Always `\"2.0\"`.",
+          "type": "string"
+        },
+        "result": {
+          "description": "What the method returned, when it succeeded."
+        }
+      },
+      "required": [
+        "jsonrpc"
+      ],
+      "type": "object"
+    },
+    "RpcError": {
+      "description": "Error object of a failed response.",
+      "properties": {
+        "code": {
+          "description": "One of the values in [`codes`], or another code from the sender.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "data": {
+          "description": "Extra details, if any."
+        },
+        "message": {
+          "description": "Short description in English, for logs. Not shown to the person as is.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "SecretGetParams": {
+      "description": "Parameters of `secret/get` (connector to core).",
+      "properties": {
+        "key": {
+          "description": "Name of the secret, unique within the account.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
+    "SecretGetResult": {
+      "description": "Result of `secret/get`.",
+      "properties": {
+        "value": {
+          "description": "The secret, or none if it was never set.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SecretSetParams": {
+      "description": "Parameters of `secret/set` (connector to core).",
+      "properties": {
+        "key": {
+          "description": "Name of the secret, unique within the account.",
+          "type": "string"
+        },
+        "value": {
+          "description": "New value; none deletes it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
+    "StatusChangedParams": {
+      "description": "Parameters of `status/changed`, a notification (connector to core).",
+      "properties": {
+        "message": {
+          "description": "Detail for logs, in English.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "retryAt": {
+          "description": "When the connector will try again (RFC 3339), if it knows.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/ConnectionStatus",
+          "description": "The new state."
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "SyncEventsParams": {
+      "description": "Parameters of `sync/events` (connector to core).",
+      "properties": {
+        "cursor": {
+          "description": "Opaque mark of progress. The core stores it with the events and hands\nit back in `sync/start` after a restart.",
+          "type": "string"
+        },
+        "events": {
+          "default": [],
+          "description": "The changes, in the order the connector saw them.",
+          "items": {
+            "$ref": "#/$defs/Event"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "cursor"
+      ],
+      "type": "object"
+    },
+    "SyncEventsResult": {
+      "description": "Result of `sync/events`: the cursor the core saved.",
+      "properties": {
+        "cursor": {
+          "description": "The cursor that is now stored.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cursor"
+      ],
+      "type": "object"
+    },
+    "SyncStartParams": {
+      "description": "Parameters of `sync/start`.",
+      "properties": {
+        "cursor": {
+          "description": "Last cursor the core saved, or none on the first run.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "JSON-RPC 2.0 messages between the Acoro core and a connector, one per line. Unknown fields are ignored.",
+  "title": "Acoro connector protocol",
+  "x-acoro-envelope": {
+    "error": {
+      "$ref": "#/$defs/RpcError"
+    },
+    "notification": {
+      "$ref": "#/$defs/Notification"
+    },
+    "request": {
+      "$ref": "#/$defs/Request"
+    },
+    "response": {
+      "$ref": "#/$defs/Response"
+    }
+  },
+  "x-acoro-error-codes": {
+    "approvalAlreadyAnswered": -32008,
+    "approvalExpired": -32007,
+    "internalError": -32603,
+    "invalidParams": -32602,
+    "invalidRequest": -32600,
+    "methodNotFound": -32601,
+    "needsReauth": -32002,
+    "notConnected": -32001,
+    "notFound": -32004,
+    "notSupported": -32003,
+    "outcomeUnknown": -32006,
+    "parseError": -32700,
+    "rateLimited": -32005,
+    "rejected": -32009,
+    "unsupportedProtocolVersion": -32000
+  },
+  "x-acoro-event": {
+    "$ref": "#/$defs/Event"
+  },
+  "x-acoro-manifest": {
+    "$ref": "#/$defs/Manifest"
+  },
+  "x-acoro-methods": {
+    "approval/respond": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/ApprovalRespondParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "attachment/fetch": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/AttachmentFetchParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AttachmentFetchResult"
+      }
+    },
+    "auth/start": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/AuthStartParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AuthStep"
+      }
+    },
+    "auth/submit": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/AuthSubmitParams"
+      },
+      "result": {
+        "$ref": "#/$defs/AuthStep"
+      }
+    },
+    "contacts/search": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/ContactsSearchParams"
+      },
+      "result": {
+        "$ref": "#/$defs/ContactsSearchResult"
+      }
+    },
+    "conversation/archive": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/ArchiveParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "conversation/backfill": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/BackfillParams"
+      },
+      "result": {
+        "$ref": "#/$defs/BackfillResult"
+      }
+    },
+    "conversation/markRead": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/MarkReadParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "conversation/mute": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/MuteParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "initialize": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/InitializeParams"
+      },
+      "result": {
+        "$ref": "#/$defs/InitializeResult"
+      }
+    },
+    "message/delete": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/MessageDeleteParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "message/edit": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/MessageEditParams"
+      },
+      "result": {
+        "$ref": "#/$defs/MessageEditResult"
+      }
+    },
+    "message/lookup": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/MessageLookupParams"
+      },
+      "result": {
+        "$ref": "#/$defs/MessageLookupResult"
+      }
+    },
+    "message/react": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/MessageReactParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "message/send": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/MessageSendParams"
+      },
+      "result": {
+        "$ref": "#/$defs/MessageSendResult"
+      }
+    },
+    "secret/get": {
+      "direction": "connectorToCore",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/SecretGetParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SecretGetResult"
+      }
+    },
+    "secret/set": {
+      "direction": "connectorToCore",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/SecretSetParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    "status/changed": {
+      "direction": "connectorToCore",
+      "notification": true,
+      "params": {
+        "$ref": "#/$defs/StatusChangedParams"
+      }
+    },
+    "sync/events": {
+      "direction": "connectorToCore",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/SyncEventsParams"
+      },
+      "result": {
+        "$ref": "#/$defs/SyncEventsResult"
+      }
+    },
+    "sync/start": {
+      "direction": "coreToConnector",
+      "notification": false,
+      "params": {
+        "$ref": "#/$defs/SyncStartParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    }
+  },
+  "x-acoro-protocol-version": 1
+}

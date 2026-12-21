@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <!-- Acoro's app icon: the mark on the console body, with its one lamp lit. -->
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2C2E31"/>
+      <stop offset="1" stop-color="#17181A"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#body)"/>
+  <rect x="100.5" y="100.5" width="823" height="823" rx="184.5" fill="none" stroke="#3C3F43"/>
+  <g transform="translate(193 283) scale(29)" fill="none" stroke-width="1.1">
+    <circle cx="6.2" cy="11.6" r="2.6" stroke="#A1A5AA"/>
+    <circle cx="15.8" cy="11.6" r="2.6" stroke="#A1A5AA"/>
+    <circle cx="11" cy="4.2" r="2.6" fill="#F0A63A" stroke="#F6C57A"/>
+  </g>
+</svg>

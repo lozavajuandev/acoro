@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Every user-facing string, in Spanish and English. The English table must match the Spanish keys.
+
+import type { ApprovalStatus, ConnectionStatus, OutboxState, Reason, SourceKind } from './types';
+
+export type Lang = 'es' | 'en';
+
+const ES_WORDS = ['cero', '', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve'];
+const EN_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+
+/** "una persona", "dos personas", "12 personas". */
+function countEs(n: number, feminine: boolean, one: string, many: string): string {
+  const word = n === 1 ? (feminine ? 'una' : 'un') : ES_WORDS[n] || String(n);
+  return `${word} ${n === 1 ? one : many}`;
+}
+function countEn(n: number, one: string, many: string): string {
+  return `${EN_WORDS[n] ?? String(n)} ${n === 1 ? one : many}`;
+}
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Spanish contracts "a el" into "al": "al lunes", but "a mañana". */
+const al = (when: string) => (when.startsWith('el ') ? `al ${when.slice(3)}` : `a ${when}`);
+/** "a las 9:00", but "a la 1:00". */
+const aLas = (time: string, hour: number) => `a ${hour === 1 ? 'la' : 'las'} ${time}`;
+
+/** Joins a list as "a, b y c" or "a, b and c". */
+function joinEs(items: string[]): string {
+  return items.length > 1 ? `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}` : items.join('');
+}
+function joinEn(items: string[]): string {
+  return items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items.join('');
+}
+
+const whoEs = (people: number, agents: number) =>
+  joinEs([people ? countEs(people, true, 'persona', 'personas') : '', agents ? countEs(agents, false, 'agente', 'agentes') : ''].filter(Boolean));
+const whoEn = (people: number, agents: number) =>
+  joinEn([people ? countEn(people, 'person', 'people') : '', agents ? countEn(agents, 'agent', 'agents') : ''].filter(Boolean));
+
+export interface RestCounts {
+  newsletters: number;
+  channels: number;
+  groups: number;
+  other: number;
+}
+
+const es = {
+  panelLabel: 'Panel de Acoro',
+  list: joinEs,
+  summary: (people: number, agents: number) => `${cap(whoEs(people, agents))} ${people + agents === 1 ? 'te espera' : 'te esperan'}.`,
+  group: { needsYou: 'Te necesitan', agents: 'Agentes', rest: 'Lo demás' } as Record<string, string>,
+  nothingPending: 'Nada pendiente.',
+  restSummary: (c: RestCounts) =>
+    cap(
+      joinEs(
+        [
+          c.newsletters ? countEs(c.newsletters, false, 'boletín', 'boletines') : '',
+          c.channels ? countEs(c.channels, false, 'canal sin mención', 'canales sin mención') : '',
+          c.groups ? countEs(c.groups, false, 'grupo', 'grupos') : '',
+          c.other ? countEs(c.other, true, 'conversación', 'conversaciones') : '',
+        ].filter(Boolean),
+      ),
+    ),
+  newTag: 'Nuevo',
+  send: 'Enviar',
+  done: 'Hecho',
+  snooze: 'Posponer',
+  replyTo: (name: string) => `Responder a ${name}`,
+  allowOnce: 'Permitir una vez',
+  reject: 'Rechazar',
+  inFolder: (dir: string) => `En ${dir}`,
+  approval: (status: ApprovalStatus, at: string, hour: number) =>
+    ({
+      pending: '',
+      approved: at ? `Permitido una vez ${aLas(at, hour)}` : 'Permitido una vez',
+      rejected: at ? `Rechazado ${aLas(at, hour)}` : 'Rechazado',
+      expired: 'Venció sin respuesta',
+      answeredElsewhere: 'Ya se contestó en otra parte',
+    })[status],
+  connected: (n: number) => `Conectado a ${countEs(n, true, 'fuente', 'fuentes')}`,
+  sourceStatus: (status: ConnectionStatus, names: string) =>
+    ({
+      connected: '',
+      connecting: `Conectando con ${names}`,
+      reconnecting: `Reconectando con ${names}`,
+      offline: `Sin conexión: ${names}`,
+      needsReauth: `Hay que volver a entrar en ${names}`,
+    })[status],
+  doneWho: (name: string) => `Hecho: ${name}`,
+  snoozedWho: (name: string, when: string) => `Pospuesto hasta ${when}: ${name}`,
+  sendState: (s: OutboxState, name: string) =>
+    ({
+      queued: `En cola para ${name}`,
+      sending: `Enviando a ${name}`,
+      sent: `Enviado a ${name}`,
+      unconfirmed: `Por confirmar si le llegó a ${name}`,
+      failed: `No se envió a ${name}`,
+    })[s],
+  failed: 'Acoro no pudo hacerlo. Vuelve a intentarlo.',
+  unreadable: 'Acoro no pudo leer tu bandeja.',
+  unreadableHint: 'Tus mensajes siguen en cada fuente.',
+  notUpdated: 'No se pudo actualizar la bandeja.',
+  allowed: (agent: string) => `Permitido una vez: ${agent} sigue trabajando`,
+  rejected: (agent: string) => `Rechazado: ${agent} no ejecutó el comando`,
+  deferred: (n: number, when: string) =>
+    `${cap(countEs(n, true, 'conversación pasó', 'conversaciones pasaron'))} ${al(when)}.`,
+  undo: 'Deshacer',
+  allClear: 'Todo al día.',
+  nothingNeedsYou: 'Nada te necesita ahora.',
+  closeTitle: 'Cierre del día',
+  canWait: (n: number, when: string) =>
+    `${cap(countEs(n, true, 'conversación puede', 'conversaciones pueden'))} esperar ${al(when)}.`,
+  approvalsStay: (agents: string[]) => `El permiso de ${joinEs(agents)} se queda a la vista: vence antes.`,
+  moveTo: (day: string) => `Pasar ${al(day)}`,
+  reviewNow: 'Revisar ahora',
+  leftFor: (everything: boolean, day: string) => `${everything ? 'Todo queda' : 'Lo demás queda'} para ${day}.`,
+  goodbye: (weekend: boolean): string => (weekend ? 'Buen fin de semana.' : 'Hasta mañana.'),
+  restUntil: (when: string) => `Acoro descansa hasta ${when}.`,
+  restQuiet: 'Hasta entonces no te avisa.',
+  forLater: (day: string, people: number, agents: number) => `Para ${day}: ${whoEs(people, agents)}.`,
+  peek: 'Ver de todos modos',
+  noAlertsUntil: (when: string) => `Sin avisos hasta ${when}`,
+  restingUntil: (day: string) => `En descanso hasta ${day}`,
+  backToRest: 'Volver al descanso',
+  openWindow: 'Abrir la ventana',
+  you: 'Tú',
+  youPrefix: 'Tú: ',
+  outbox: (s: OutboxState) =>
+    ({ queued: 'En cola', sending: 'Enviando', sent: 'Enviado', unconfirmed: 'Por confirmar', failed: 'No se envió' })[s],
+  retry: 'Reintentar',
+  unconfirmedHint: 'Acoro revisa en la fuente si llegó antes de ofrecer otro envío.',
+  reason: (r: Reason) =>
+    ({
+      directMessage: 'Mensaje directo sin responder.',
+      mention: 'Te mencionó en un canal.',
+      threadYouFollow: 'Respondió en un hilo donde participas.',
+      mailToYou: 'Te escribe directamente y ya le habías respondido antes.',
+      approvalPending: 'Un agente espera tu permiso.',
+      agentWaiting: 'Un agente terminó su turno y espera respuesta.',
+      newsletter: 'Es un boletín.',
+      channelNoMention: 'Es un canal donde no te mencionaron.',
+      group: 'Es un grupo.',
+      newPerson: 'Alguien nuevo te escribió solo a ti.',
+      rule: 'Una regla tuya la puso aquí.',
+    })[r],
+  whyHere: (text: string) => `Por qué está aquí: ${text}`,
+  source: (s: SourceKind) =>
+    ({
+      mattermost: 'Mattermost',
+      mail: 'Correo',
+      whatsapp: 'WhatsApp',
+      agent: 'Agentes',
+      model: 'Modelos',
+      telegram: 'Telegram',
+      slack: 'Slack',
+      other: 'Otras',
+    })[s],
+  searchPlaceholder: 'Buscar en todo, con o sin tildes',
+  searchLabel: 'Buscar en todo',
+  inbox: 'Bandeja',
+  held: 'Pospuestas',
+  doneFilter: 'Hechas',
+  filtersLabel: 'Filtros',
+  listLabel: 'Conversaciones',
+  sources: 'Fuentes',
+  noMatch: 'Nada coincide con esa búsqueda.',
+  nothingHere: 'Aquí no hay nada pendiente.',
+  noneSelected: 'Ninguna conversación seleccionada.',
+  snoozedUntil: (when: string) => `Pospuesta hasta ${when}`,
+  doneLabel: 'Hecha',
+  bringNow: 'Traer ahora',
+  reopen: 'Reabrir',
+  ago: { now: 'ahora', min: (n: number) => `${n} min`, h: (n: number) => `${n} h`, yesterday: 'ayer', d: (n: number) => `${n} d` },
+  day: { today: 'hoy', tomorrow: 'mañana', on: (weekday: string) => `el ${weekday}`, date: (d: string) => `el ${d}` },
+  at: (day: string, time: string, hour: number) => `${day} ${aLas(time, hour)}`,
+};
+
+export type Strings = typeof es;
+
+const en: Strings = {
+  panelLabel: 'Acoro panel',
+  list: joinEn,
+  summary: (people, agents) => `${cap(whoEn(people, agents))} ${people + agents === 1 ? 'is' : 'are'} waiting for you.`,
+  group: { needsYou: 'Needs you', agents: 'Agents', rest: 'Everything else' },
+  nothingPending: 'Nothing pending.',
+  restSummary: (c) =>
+    cap(
+      joinEn(
+        [
+          c.newsletters ? countEn(c.newsletters, 'newsletter', 'newsletters') : '',
+          c.channels ? countEn(c.channels, 'channel without a mention', 'channels without a mention') : '',
+          c.groups ? countEn(c.groups, 'group', 'groups') : '',
+          c.other ? countEn(c.other, 'conversation', 'conversations') : '',
+        ].filter(Boolean),
+      ),
+    ),
+  newTag: 'New',
+  send: 'Send',
+  done: 'Done',
+  snooze: 'Snooze',
+  replyTo: (name) => `Reply to ${name}`,
+  allowOnce: 'Allow once',
+  reject: 'Reject',
+  inFolder: (dir) => `In ${dir}`,
+  approval: (status, at) =>
+    ({
+      pending: '',
+      approved: at ? `Allowed once at ${at}` : 'Allowed once',
+      rejected: at ? `Rejected at ${at}` : 'Rejected',
+      expired: 'Expired without an answer',
+      answeredElsewhere: 'Already answered elsewhere',
+    })[status],
+  connected: (n) => `Connected to ${countEn(n, 'source', 'sources')}`,
+  sourceStatus: (status, names) =>
+    ({
+      connected: '',
+      connecting: `Connecting to ${names}`,
+      reconnecting: `Reconnecting to ${names}`,
+      offline: `Offline: ${names}`,
+      needsReauth: `Sign in to ${names} again`,
+    })[status],
+  doneWho: (name) => `Done: ${name}`,
+  snoozedWho: (name, when) => `Snoozed until ${when}: ${name}`,
+  sendState: (s, name) =>
+    ({
+      queued: `Queued for ${name}`,
+      sending: `Sending to ${name}`,
+      sent: `Sent to ${name}`,
+      unconfirmed: `Checking whether it reached ${name}`,
+      failed: `Not sent to ${name}`,
+    })[s],
+  failed: 'Acoro could not do that. Try again.',
+  unreadable: 'Acoro could not read your inbox.',
+  unreadableHint: 'Your messages are still in each source.',
+  notUpdated: 'Could not update the inbox.',
+  allowed: (agent) => `Allowed once: ${agent} keeps working`,
+  rejected: (agent) => `Rejected: ${agent} did not run the command`,
+  deferred: (n, when) => `${cap(countEn(n, 'conversation', 'conversations'))} moved to ${when}.`,
+  undo: 'Undo',
+  allClear: 'All clear.',
+  nothingNeedsYou: 'Nothing needs you right now.',
+  closeTitle: 'End of the day',
+  canWait: (n, when) => `${cap(countEn(n, 'conversation', 'conversations'))} can wait until ${when}.`,
+  approvalsStay: (agents) => `${joinEn(agents)}'s permission stays in view: it expires sooner.`,
+  moveTo: (day) => `Move to ${day}`,
+  reviewNow: 'Review now',
+  leftFor: (everything, day) => `${everything ? 'Everything waits' : 'The rest waits'} until ${day}.`,
+  goodbye: (weekend) => (weekend ? 'Have a good weekend.' : 'See you tomorrow.'),
+  restUntil: (when) => `Acoro is resting until ${when}.`,
+  restQuiet: 'Until then, it will not alert you.',
+  forLater: (day, people, agents) => `For ${day}: ${whoEn(people, agents)}.`,
+  peek: 'Look anyway',
+  noAlertsUntil: (when) => `No alerts until ${when}`,
+  restingUntil: (day) => `Resting until ${day}`,
+  backToRest: 'Back to rest',
+  openWindow: 'Open the window',
+  you: 'You',
+  youPrefix: 'You: ',
+  outbox: (s) => ({ queued: 'Queued', sending: 'Sending', sent: 'Sent', unconfirmed: 'Unconfirmed', failed: 'Not sent' })[s],
+  retry: 'Retry',
+  unconfirmedHint: 'Acoro checks the source for it before offering to send again.',
+  reason: (r) =>
+    ({
+      directMessage: 'A direct message you have not answered.',
+      mention: 'You were mentioned in a channel.',
+      threadYouFollow: 'A reply in a thread you are part of.',
+      mailToYou: 'Written to you by someone you have written to before.',
+      approvalPending: 'An agent is waiting for your permission.',
+      agentWaiting: 'An agent finished its turn and is waiting for you.',
+      newsletter: 'It is a newsletter.',
+      channelNoMention: 'It is a channel where you were not mentioned.',
+      group: 'It is a group.',
+      newPerson: 'Someone new wrote only to you.',
+      rule: 'One of your rules put it here.',
+    })[r],
+  whyHere: (text) => `Why it is here: ${text}`,
+  source: (s) =>
+    ({
+      mattermost: 'Mattermost',
+      mail: 'Mail',
+      whatsapp: 'WhatsApp',
+      agent: 'Agents',
+      model: 'Models',
+      telegram: 'Telegram',
+      slack: 'Slack',
+      other: 'Other',
+    })[s],
+  searchPlaceholder: 'Search everything, with or without accents',
+  searchLabel: 'Search everything',
+  inbox: 'Inbox',
+  held: 'Snoozed',
+  doneFilter: 'Done',
+  filtersLabel: 'Filters',
+  listLabel: 'Conversations',
+  sources: 'Sources',
+  noMatch: 'Nothing matches that search.',
+  nothingHere: 'Nothing pending here.',
+  noneSelected: 'No conversation selected.',
+  snoozedUntil: (when) => `Snoozed until ${when}`,
+  doneLabel: 'Done',
+  bringNow: 'Bring back now',
+  reopen: 'Reopen',
+  ago: { now: 'now', min: (n) => `${n} min`, h: (n) => `${n} h`, yesterday: 'yesterday', d: (n) => `${n} d` },
+  day: { today: 'today', tomorrow: 'tomorrow', on: (weekday) => weekday, date: (d) => d },
+  at: (day, time) => `${day} at ${time}`,
+};
+
+export const STRINGS: Record<Lang, Strings> = { es, en };
+
+/** The language of the views: the system's when the app tells us, otherwise the browser's. */
+export function detectLang(preferred?: string | null): Lang {
+  const tag = (preferred || (typeof navigator !== 'undefined' ? navigator.language : '') || 'en').toLowerCase();
+  return tag.startsWith('es') ? 'es' : 'en';
+}

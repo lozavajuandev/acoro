@@ -1,0 +1,44 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "connectors/*", "apps/*/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+authors = ["Acoro contributors"]
+publish = false
+
+[workspace.dependencies]
+# Workspace crates.
+acoro-protocol = { path = "crates/acoro-protocol" }
+acoro-store = { path = "crates/acoro-store" }
+acoro-core = { path = "crates/acoro-core" }
+acoro-connector-fake = { path = "connectors/fake" }
+
+# Shared third-party crates. Versions published on or before 21 December 2026.
+anyhow = "1.0.105"
+jiff = { version = "1.1.1", features = ["serde"] }
+rusqlite = { version = "0.44.0", features = ["bundled-sqlcipher"] }
+schemars = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tempfile = "3.27.0"
+thiserror = "2.0.21"
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "sync", "time"] }
+toml = "1.2.3"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+uuid = { version = "1.29.3", features = ["v4", "v7", "serde"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true

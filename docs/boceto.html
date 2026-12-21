@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acoro: boceto del panel y la ventana</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --serif: ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    /* Neutrales de equipo de oficina: un cuerpo gris que sostiene teclas claras. */
+    --desk: light-dark(#E4E5E7, #0A0A0B);
+    --body: light-dark(#F0F1F2, #17181A);
+    --plate: light-dark(#FFFFFF, #1F2022);
+    --raise: light-dark(#F6F6F7, #26272A);
+    --press: light-dark(#ECEDEF, #2C2E31);
+    --rule: light-dark(#E6E7E9, #2B2D30);
+    --line: light-dark(#D2D4D7, #3C3F43);
+    /* El aro de una lámpara apagada debe verse (3:1) sobre cualquier fondo de fila. */
+    --edge: light-dark(#808489, #777B80);
+    --ink: light-dark(#141517, #F3F3F4);
+    --text: light-dark(#35383C, #D4D6D9);
+    --muted: light-dark(#5F6368, #A1A5AA);
+    /* La lámpara es el único color de Acoro y solo dice una cosa: alguien espera. */
+    --lamp: light-dark(#C98200, #F0A63A);
+    --lamp-edge: light-dark(#9A6400, #F6C57A);
+    /* Una lámpara retenida es solo su aro; en claro va con el borde de la lámpara para que se vea en una fila elegida. */
+    --hold: light-dark(#9A6400, #F0A63A);
+    /* El paisaje queda en un gris medio; en oscuro no debe ser lo más claro del panel. */
+    --scene: light-dark(#40444A, #868A8F);
+    --shade: light-dark(#14171C38, #000000B3);
+    --menubar: light-dark(#F7F7F8E0, #1D1E20E6);
+    --ease: cubic-bezier(.16, 1, .3, 1);
+    --r: 5px;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html { background: var(--desk); scrollbar-color: var(--line) transparent; }
+  body { margin: 0; color: var(--ink); font: 13px/1.45 var(--sans); -webkit-font-smoothing: antialiased; font-synthesis: none; }
+  ::selection { background: color-mix(in srgb, var(--ink) 16%, transparent); }
+  .bz { max-width: 1120px; margin: 0 auto; padding: 18px 24px 40px; }
+  :where(.bz) :is(p, h1, h2, h3, ol, pre) { margin: 0; padding: 0; }
+  :where(.bz) ol { list-style: none; }
+  /* Reinicio con especificidad baja: así la clase de cada botón (.row, .btn) gana. */
+  .bz :where(button, input, textarea) { font: inherit; color: inherit; }
+  .bz :where(button) { cursor: pointer; background: none; border: 0; padding: 0; }
+  .bz :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .bz svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Teclas: cada acción rápida muestra su atajo, como las teclas rotuladas de una consola. */
+  .key, .btn[data-key]::after { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font: 500 11px/1 var(--sans); }
+  .btn[data-key]::after { content: attr(data-key); margin: 0 -3px 0 7px; }
+  .btn.p[data-key]::after { border-color: color-mix(in srgb, var(--plate) 32%, transparent); color: color-mix(in srgb, var(--plate) 78%, transparent); }
+
+  /* Lámparas: llena cuando alguien espera, aro ámbar si quedó retenida, aro gris si no hay nada. */
+  .lamp { display: block; flex: none; width: 8px; height: 8px; border: 1px solid var(--edge); border-radius: 50%; }
+  .lamp.on { border-color: var(--lamp-edge); background: var(--lamp); }
+  .lamp.hold { border: 2px solid var(--hold); }
+
+  /* Controles del boceto */
+  .mock { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 2px 0 20px; }
+  .brand { display: flex; align-items: center; gap: 10px; margin: 0 auto 0 0; font: 400 26px/1 var(--serif); letter-spacing: -.02em; }
+  .brand svg { width: 30px; height: 26px; stroke-width: 1.5; }
+  .ctl { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
+  .seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 7px; background: var(--body); }
+  .seg button { min-height: 26px; padding: 0 11px; border-radius: var(--r); color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .seg button:hover { color: var(--ink); }
+  .seg button[aria-checked="true"] { background: var(--plate); color: var(--ink); box-shadow: 0 1px 2px var(--shade); }
+
+  /* Barra de menú y panel */
+  .menubar { display: flex; align-items: center; gap: 18px; height: 30px; padding: 0 10px 0 14px; background: var(--menubar); border: 1px solid var(--rule); border-radius: 8px; font-size: 12.5px; white-space: nowrap; overflow: hidden; }
+  .menubar b { font-weight: 600; }
+  .menubar .gap { flex: 1; }
+  .menubar .dim { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .item { display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 6px; border-radius: var(--r); }
+  .item svg { width: 22px; height: 16px; stroke-width: 1.25; }
+  .item.on { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+  .stage { display: grid; grid-template-columns: minmax(0, 1fr) 384px; gap: 32px; }
+  .notes { position: relative; }
+  .notes li { position: absolute; right: 0; width: min(100%, 44ch); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; color: var(--muted); text-wrap: pretty; }
+  .notes b { display: block; margin-bottom: 3px; color: var(--ink); font: 400 15px/1.3 var(--serif); letter-spacing: -.005em; }
+  /* Números de nota: cifras simples. El recuadro queda solo para las teclas de atajo. */
+  .n { color: var(--muted); font: 500 12px/1.3 var(--sans); font-style: normal; font-variant-numeric: tabular-nums; }
+  .notes .n { display: none; padding-top: 2px; }
+  .panel { margin-top: 8px; background: var(--plate); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 24px 48px -24px var(--shade), 0 2px 8px -4px var(--shade); overflow: hidden; }
+  .sum { padding: 16px 16px 14px; font: 400 19px/1.3 var(--serif); letter-spacing: -.012em; text-wrap: balance; }
+  /* Cada grupo es una tira rotulada, hundida en el cuerpo gris, como el rótulo de una fila de teclas. */
+  .group { border-top: 1px solid var(--rule); }
+  .ghead { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 16px; border-bottom: 1px solid var(--rule); background: var(--body); color: var(--ink); font: 600 12px/1.2 var(--sans); }
+  .ghead span { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  /* Las marcas de nota solo hacen falta en pantallas angostas, donde las notas van debajo del panel. */
+  .ghead .n { display: none; margin-left: auto; font-size: 11px; }
+  .pad { padding: 10px 16px 12px; }
+  .line { display: flex; align-items: center; gap: 12px; }
+
+  .row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; column-gap: 12px; width: 100%; padding: 10px 16px; background: var(--plate); text-align: left; }
+  .row:hover { background: var(--raise); }
+  .row[aria-expanded="true"], .row[aria-current="true"] { background: var(--press); }
+  .row:focus-visible { outline-offset: -2px; }
+  .group .row + .row, .group .open + .row, .group .pad + .row { border-top: 1px solid var(--rule); }
+  .row .lamp { margin-top: 5px; }
+  .txt { min-width: 0; }
+  .who { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .who b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .who i { min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
+  .ico { display: inline-block; margin-right: 4px; vertical-align: -1px; }
+  .ico svg { width: 12px; height: 12px; stroke-width: 1.5; }
+  .prev { display: block; margin-top: 2px; overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+  /* La línea abierta muestra entero el mensaje que se está respondiendo. */
+  .row[aria-expanded="true"] .prev { white-space: normal; text-wrap: pretty; }
+  .time { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .open { padding: 0 16px 14px 36px; background: var(--press); }
+
+  .bz textarea { display: block; width: 100%; min-height: 36px; padding: 8px 10px; resize: none; border: 1px solid var(--line); border-radius: var(--r); background: var(--plate); line-height: 1.45; field-sizing: content; caret-color: var(--ink); }
+  .bz textarea:focus-visible { outline-offset: 1px; }
+  .bz textarea::placeholder { color: var(--muted); opacity: 1; }
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+  .btn { display: inline-flex; align-items: center; min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--plate); color: var(--ink); font-weight: 500; white-space: nowrap; transition: background-color .2s var(--ease), border-color .2s var(--ease); }
+  .btn:hover { border-color: var(--edge); background: var(--raise); }
+  .btn.p { border-color: var(--ink); background: var(--ink); color: var(--plate); }
+  .btn.p:hover { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 86%, var(--plate)); }
+  .btn.p:active { background: color-mix(in srgb, var(--ink) 76%, var(--plate)); }
+  .link { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .28em; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); font-weight: 500; }
+  .link:hover { text-decoration-color: currentColor; }
+  .cmd { padding: 9px 11px; border: 1px solid var(--line); border-radius: var(--r); background: var(--plate); font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .state { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+  .foot { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 16px; border-top: 1px solid var(--rule); background: var(--body); color: var(--muted); font-size: 12px; }
+  .foot .link { margin-left: auto; color: var(--ink); }
+
+  /* Momentos tranquilos */
+  .scene canvas { display: block; width: 100%; height: 150px; }
+  .scene.short canvas { height: 112px; }
+  .calm { padding: 4px 18px 18px; }
+  .calm h2 { font: 400 22px/1.25 var(--serif); letter-spacing: -.015em; text-wrap: balance; }
+  .calm p { margin-top: 6px; color: var(--muted); text-wrap: pretty; }
+  .calm .acts { margin-top: 14px; }
+  .arrive > * { animation: arrive .9s var(--ease) both; }
+  .arrive > * + * { animation-delay: .12s; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+
+  /* Ventana completa */
+  .win { margin-top: 44px; background: var(--plate); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 32px 60px -32px var(--shade), 0 2px 8px -4px var(--shade); }
+  .bar { display: flex; align-items: center; gap: 14px; padding: 9px 14px; border-bottom: 1px solid var(--line); background: var(--body); }
+  .dots { display: flex; gap: 8px; }
+  .dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--line); }
+  .find { position: relative; flex: 1; min-width: 0; max-width: 360px; margin: 0 auto; }
+  .find input { display: block; width: 100%; height: 28px; padding: 0 40px 0 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--plate); caret-color: var(--ink); }
+  .find input::placeholder { color: var(--muted); opacity: 1; }
+  .find .key { position: absolute; top: 5px; right: 6px; pointer-events: none; }
+  .cols { display: grid; grid-template-columns: 200px 248px minmax(0, 1fr); min-height: 440px; }
+  .side { display: flex; flex-direction: column; gap: 1px; padding: 12px 10px; border-right: 1px solid var(--line); background: var(--body); }
+  .side h3 { padding: 16px 8px 6px; color: var(--muted); font-size: 11px; font-weight: 600; }
+  .side button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 30px; padding: 0 8px; border-radius: var(--r); color: var(--text); text-align: left; }
+  .side button:hover { background: var(--raise); }
+  .side button[aria-pressed="true"] { background: var(--press); color: var(--ink); font-weight: 600; }
+  .side button em { margin-left: auto; color: var(--muted); font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .slot { display: grid; flex: none; place-items: center; width: 16px; height: 16px; }
+  .side .resting { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 14px 8px 2px; color: var(--muted); font-size: 12px; }
+  .list { min-width: 0; border-right: 1px solid var(--line); }
+  .list .row { position: relative; grid-template-columns: 8px minmax(0, 1fr); padding: 11px 14px; border-bottom: 1px solid var(--rule); }
+  .list .time { position: absolute; top: 12px; right: 14px; }
+  .list .who { display: block; }
+  .list .who b { display: block; padding-right: 52px; overflow: hidden; text-overflow: ellipsis; }
+  .list .who i { display: block; margin-top: 1px; }
+  .empty { padding: 32px 18px; color: var(--muted); text-align: center; }
+  .clear .scene canvas { height: 140px; }
+  .clear h2 { margin-top: 4px; color: var(--ink); font: 400 19px/1.3 var(--serif); }
+  .clear p { margin-top: 4px; }
+  .conv { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 20px 24px; }
+  .conv h2 { font: 400 24px/1.2 var(--serif); letter-spacing: -.02em; text-wrap: balance; }
+  .conv .meta { margin-top: 4px; font-size: 12.5px; }
+  .why { padding-bottom: 14px; border-bottom: 1px solid var(--rule); color: var(--muted); font-size: 12.5px; }
+  .msg { max-width: 68ch; }
+  .msg b { font-weight: 600; }
+  .msg .meta { margin-left: 6px; font-variant-numeric: tabular-nums; }
+  .msg p { margin-top: 3px; color: var(--text); overflow-wrap: anywhere; }
+  .file { display: inline-flex; align-items: center; gap: 8px; padding: 6px 11px; border: 1px solid var(--line); border-radius: var(--r); }
+  .conv .end { margin-top: auto; padding-top: 8px; }
+  .none { margin: auto; color: var(--muted); font-size: 12.5px; }
+  .cap { max-width: 80ch; margin-top: 16px; color: var(--muted); font-size: 12px; text-wrap: pretty; }
+
+  @media (max-width: 880px) {
+    .cols { grid-template-columns: 168px 220px minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .bz { padding: 14px 16px 32px; }
+    .brand { flex-basis: 100%; }
+    .menubar .opt { display: none; }
+    .stage { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+    .stage .panel-wrap { order: -1; }
+    .notes { display: grid; gap: 16px; min-height: 0 !important; }
+    .notes li { position: static; width: auto; }
+    /* Aquí las notas van debajo del panel: si las tiras llevan su número, la nota también. */
+    .notes[data-marks] li { grid-template-columns: 20px minmax(0, 1fr); }
+    .notes[data-marks] .n, .ghead .n { display: block; }
+    .btn { min-height: 36px; }
+    /* Sin teclado físico a mano, los rótulos de atajo sobran. */
+    .btn[data-key]::after, .find .key { display: none; }
+    .find input { padding-right: 10px; }
+    .cols { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .side { flex-direction: row; gap: 6px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); background: var(--plate); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+    .side::after { content: ''; flex: 0 0 28px; }
+    .side h3, .side .resting { display: none; }
+    .side button { width: auto; min-height: 34px; flex: none; white-space: nowrap; }
+    .list { border-right: 0; border-bottom: 1px solid var(--line); }
+    .open { padding-left: 16px; }
+    .conv { padding: 18px 16px; }
+  }
+  .instant *, .instant *::before, .instant *::after { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="bz" id="bz">
+  <header class="mock">
+    <p class="brand"><svg viewBox="0 0 30 26" aria-hidden="true"><circle cx="15" cy="7" r="4.5"/><circle cx="7.5" cy="19" r="4.5"/><circle cx="22.5" cy="19" r="4.5"/></svg>Acoro</p>
+    <div class="ctl"><span id="lm">Momento</span>
+      <div class="seg" role="radiogroup" aria-labelledby="lm">
+        <button type="button" role="radio" data-moment="work">Tarde</button>
+        <button type="button" role="radio" data-moment="close">Cierre del día</button>
+        <button type="button" role="radio" data-moment="rest">Descanso</button>
+      </div>
+    </div>
+    <div class="ctl"><span id="la">Apariencia</span>
+      <div class="seg" role="radiogroup" aria-labelledby="la">
+        <button type="button" role="radio" data-pick="system">Sistema</button>
+        <button type="button" role="radio" data-pick="light">Claro</button>
+        <button type="button" role="radio" data-pick="dark">Oscuro</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="menubar">
+    <b>Editor</b><span class="opt">Archivo</span><span class="opt">Edición</span><span class="opt">Ver</span>
+    <span class="gap"></span>
+    <span class="item" id="atempo"></span>
+    <span class="item on" id="tray"></span>
+    <span class="dim" id="clock"></span>
+  </div>
+
+  <div class="stage">
+    <ol class="notes" id="notes"></ol>
+    <div class="panel-wrap"><section class="panel" id="panel" aria-label="Panel de Acoro"></section></div>
+  </div>
+
+  <section class="win" aria-label="Ventana completa">
+    <div class="bar">
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <label class="find"><input id="q" type="search" placeholder="Buscar en todo, con o sin tildes" aria-label="Buscar en todo" aria-keyshortcuts="Meta+K"><span class="key" aria-hidden="true">⌘K</span></label>
+    </div>
+    <div class="cols">
+      <nav class="side" id="side" aria-label="Fuentes"></nav>
+      <div class="list" id="list"></div>
+      <article class="conv" id="conv"></article>
+    </div>
+  </section>
+  <p class="cap">Boceto con datos ficticios. Sirve para revisar la idea; no es el diseño final. En Safari y dentro de la app los títulos usan New York; otros navegadores muestran una serifa parecida.</p>
+</div>
+<script>
+(() => {
+  const ICONS = {
+    mm: '<path d="M6.5 3 5 13M11 3 9.5 13M3 6h10.5M2.5 10H13"/>',
+    mail: '<rect x="2" y="3.5" width="12" height="9" rx="1.5"/><path d="m2.5 4.5 5.5 4.5 5.5-4.5"/>',
+    wa: '<path d="M8 2.5a5.5 5.5 0 0 0-4.7 8.3L2.5 13.5l2.8-.8A5.5 5.5 0 1 0 8 2.5Z"/>',
+    ag: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="m4.8 6.3 2 1.7-2 1.7M8.5 10h2.7"/>',
+    inbox: '<path d="M2 9.5h3.2l1.3 2h3l1.3-2H14"/><path d="M3.6 3.5h8.8L14 9.5V12a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 12V9.5Z"/>',
+    later: '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/>',
+    done: '<circle cx="8" cy="8" r="5.5"/><path d="m5.6 8.2 1.7 1.7 3.2-3.6"/>',
+    moon: '<path d="M12.5 9.6A5 5 0 1 1 6.4 3.5a4 4 0 0 0 6.1 6.1Z"/>',
+    ok: '<path d="m3.5 8.5 3 3 6-7"/>',
+    no: '<path d="m4.5 4.5 7 7m0-7-7 7"/>',
+    file: '<path d="M9 2H4.5A1.5 1.5 0 0 0 3 3.5v9A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5V6L9 2Zm0 0v4h4"/>'
+  };
+  const NAMES = { mail: 'Correo', mm: 'Mattermost', wa: 'WhatsApp', ag: 'Agentes' };
+  const C = [
+    { id: 'laura', src: 'mm', g: 'n', who: 'Laura Méndez', where: 'Diseño', prev: '¿Puedes revisar la propuesta antes de las 4?', title: 'Diseño', why: 'Te mencionó en un canal.', draft: 'Listo, la reviso ya.',
+      msgs: [['Laura Méndez', '15:11', 'Subí la propuesta al canal, con los textos nuevos.'], ['Laura Méndez', '15:19', '¿Puedes revisar la propuesta antes de las 4?']] },
+    { id: 'andres', src: 'mail', g: 'n', who: 'Andrés Ruiz', where: 'Contrato de arriendo', prev: 'Te adjunto la versión con los cambios', title: 'Contrato de arriendo', why: 'Te escribe directamente y ya le habías respondido antes.', draft: '', file: 'contrato-v3.pdf', img: true,
+      msgs: [['Andrés Ruiz', '15:02', 'Hola. Te adjunto la versión con los cambios que hablamos. Si estás de acuerdo, la firmamos el lunes.']] },
+    { id: 'camila', src: 'wa', g: 'n', who: 'Camila Torres', where: 'WhatsApp', prev: '¿Nos vemos a las 7?', title: 'Camila Torres', why: 'Mensaje directo sin responder.', draft: '',
+      msgs: [['Camila Torres', '14:20', 'Ya reservé la mesa.'], ['Camila Torres', '14:21', '¿Nos vemos a las 7?']] },
+    { id: 'claude', src: 'ag', g: 'a', who: 'Claude Code', where: 'tienda-web', prev: 'Pide permiso para ejecutar un comando', title: 'Arreglar el cobro duplicado', why: 'Un agente espera tu permiso.', cmd: 'git push origin arreglo-cobro-duplicado', dir: '~/proyectos/tienda-web',
+      msgs: [['Claude Code', '15:22', 'Encontré la causa y la corregí. Las pruebas pasan. Quiero subir la rama para que la revises.']] },
+    { id: 'codex', src: 'ag', g: 'a', who: 'Codex', where: 'api-pedidos', prev: 'Terminó: las 14 pruebas pasan. ¿Abro el PR?', title: 'Paginar la lista de pedidos', why: 'Un agente terminó su turno y espera respuesta.', draft: '',
+      msgs: [['Codex', '15:16', 'Terminé: las 14 pruebas pasan. ¿Abro el PR?']] }
+  ];
+  const MOMENTS = { work: '15:24', close: '18:30', rest: '21:40' };
+  const NOTES = {
+    work: [
+      ['Se responde en la misma fila', 'Toca otra conversación y la respuesta pasa a ella. Prueba también Hecho y Posponer; con teclado son E\u00a0y\u00a0S.'],
+      ['El agente muestra el comando entero', 'Con la carpeta donde correría. Se permite una vez o se rechaza, sin atajo y nunca desde una notificación.'],
+      ['Lo demás no interrumpe', 'Boletines y canales sin mención esperan aquí, con la lámpara apagada. En la barra de menú solo se enciende un punto, sin número.']
+    ],
+    clear: [
+      ['Todo al día', 'Al cerrar lo último se apaga la última lámpara y vuelve el paisaje.'],
+      ['Lo pospuesto vuelve solo', 'A la hora elegida, o antes si llega algo nuevo en esa conversación.'],
+      ['Lo demás no interrumpe', 'Boletines y canales sin mención esperan aquí, sin avisar.']
+    ],
+    close: [
+      ['A la hora que elijas', 'Acoro junta lo que quedó y ofrece pasarlo al siguiente día hábil. Sin rachas ni reproches.'],
+      ['Los permisos no esperan', 'Un permiso de agente vence, así que se queda a la vista.'],
+      ['Nada se pierde', 'Lo pospuesto vuelve el lunes a las 9:00, y se puede deshacer.']
+    ],
+    rest: [
+      ['Fuera de tu horario', 'De noche y el fin de semana Acoro no avisa, y en la barra de menú las lámparas cambian por la luna.'],
+      ['Quién puede avisarte', 'Solo las personas que marques, por ejemplo tu familia.'],
+      ['Al volver', 'Lo que llegó mientras descansabas espera en un solo resumen. Si quieres, lo miras antes.']
+    ]
+  };
+  const S = { st: {}, ap: {}, sel: 'laura', win: 'andres', filter: 'inbox', q: '', last: null, moment: 'work', closing: true, moved: false, peek: false, prev: null };
+  C.forEach(c => { S.st[c.id] = 'open'; });
+  const root = document.documentElement;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+  const $ = id => document.getElementById(id);
+  const svg = (k, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[k]}</svg>`;
+  function el(tag, props, ...kids) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (k === 'on') n.addEventListener('click', v);
+      else if (k === 'html') n.innerHTML = v;
+      else if (v !== null && v !== undefined && v !== false) n.setAttribute(k, v);
+    }
+    n.append(...kids.filter(k => k !== null && k !== undefined && k !== false));
+    return n;
+  }
+  const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const open = g => C.filter(c => c.g === g && S.st[c.id] === 'open');
+  const at = () => MOMENTS[S.moment];
+  const WORDS = ['', '', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve'];
+  const count = (n, fem, one, many) => (n === 1 ? (fem ? 'una' : 'un') : WORDS[n] || String(n)) + ' ' + (n === 1 ? one : many);
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const who = (p, a) => [p && count(p, true, 'persona', 'personas'), a && count(a, false, 'agente', 'agentes')].filter(Boolean).join(' y ');
+  const movable = () => C.filter(c => S.st[c.id] === 'open' && !c.cmd);
+  // El tiempo de cada fila se cuenta desde el último mensaje hasta la hora del momento elegido.
+  const mins = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+  const ago = c => {
+    const d = mins(at()) - mins(c.at || c.msgs[c.msgs.length - 1][1]);
+    return d < 1 ? 'ahora' : d < 60 ? d + ' min' : Math.floor(d / 60) + ' h';
+  };
+  const names = l => (l.length > 1 ? l.slice(0, -1).join(', ') + ' y ' + l[l.length - 1] : l.join(''));
+
+  // Atempo vive al lado en la barra de menú, con su propia marca: el sol que sale.
+  const ATEMPO = (() => {
+    const w = 22, cx = 11, cy = 8 + w * .225;
+    let d = '';
+    for (let k = 0; k <= 12; k++) {
+      const a = k * Math.PI / 12, c = Math.cos(a), s = Math.sin(a);
+      d += `M${(cx + c * w * .14).toFixed(2)} ${(cy - s * w * .14).toFixed(2)}L${(cx + c * w * .47).toFixed(2)} ${(cy - s * w * .47).toFixed(2)}`;
+    }
+    return `<svg viewBox="0 0 22 16" aria-hidden="true"><path d="${d}"/></svg><span class="sr">Atempo</span>`;
+  })();
+  // La marca de Acoro son tres lámparas. Cuando alguien te necesita se enciende una, sin número;
+  // en el descanso las lámparas cambian por la luna.
+  const mark = (rest, dot) => `<svg viewBox="0 0 22 16" aria-hidden="true">${rest
+    ? '<path d="M15.5 9.6A5 5 0 1 1 9.4 3.5a4 4 0 0 0 6.1 6.1Z"/>'
+    : `<circle cx="6.2" cy="11.6" r="2.6"/><circle cx="15.8" cy="11.6" r="2.6"/><circle${dot ? ' class="dot" fill="currentColor"' : ''} cx="11" cy="4.2" r="2.6"/>`}</svg>`;
+
+  function nextSel(id) {
+    if (S.sel === id) { const next = C.find(c => S.st[c.id] === 'open'); S.sel = next ? next.id : null; }
+  }
+  function setSt(id, st) {
+    const c = C.find(x => x.id === id);
+    S.last = { from: { [id]: S.st[id] }, sel: id, undo: true, text: (st === 'later' ? 'Pospuesto hasta el lunes: ' : 'Hecho: ') + c.who };
+    S.st[id] = st;
+    nextSel(id);
+    draw();
+  }
+  function finish(c, text) {
+    S.st[c.id] = 'done';
+    S.last = { text, undo: false };
+    nextSel(c.id);
+    draw();
+  }
+  function undo() {
+    const L = S.last;
+    Object.assign(S.st, L.from);
+    if (L.sel) S.sel = L.sel;
+    if (L.batch) { S.moved = false; S.closing = true; }
+    S.last = null;
+    draw();
+  }
+  function moveOn() {
+    const list = movable(), from = {};
+    list.forEach(c => { from[c.id] = S.st[c.id]; S.st[c.id] = 'later'; });
+    S.last = { from, batch: true, undo: true, text: cap(count(list.length, true, 'conversación pasó', 'conversaciones pasaron')) + ' al lunes a las 9:00.' };
+    S.moved = true; S.closing = false; S.sel = null;
+    draw();
+  }
+
+  // Cada conversación es una tecla de línea: su lámpara, el rótulo con persona y canal, y la hora.
+  const LAMP = { open: 'lamp on', later: 'lamp hold', done: 'lamp' };
+  // Abierta, la línea muestra entero el último mensaje; cerrada, solo su primera línea.
+  const said = c => { const m = c.msgs[c.msgs.length - 1]; return (m[0] === 'Tú' ? 'Tú: ' : '') + m[2]; };
+  function row(c, attrs, on) {
+    const full = attrs['aria-expanded'] === 'true' && !c.cmd;
+    return el('button', { class: 'row', type: 'button', ...attrs, on },
+      el('i', { class: LAMP[S.st[c.id]], 'aria-hidden': 'true' }),
+      el('span', { class: 'txt' },
+        el('span', { class: 'who' }, el('b', {}, c.who),
+          el('i', {}, el('span', { class: 'ico', html: svg(c.src, 12) }), el('span', { class: 'sr' }, NAMES[c.src] + ': '), c.where)),
+        el('span', { class: 'prev' }, full ? said(c) : c.prev)),
+      el('span', { class: 'time' }, ago(c)));
+  }
+  function reply(c) {
+    const ta = el('textarea', { rows: 1, 'aria-label': 'Responder a ' + c.who, placeholder: 'Responder a ' + c.who });
+    ta.value = c.draft || '';
+    ta.addEventListener('input', () => { c.draft = ta.value; });
+    const send = () => {
+      const v = ta.value.trim();
+      if (!v) { ta.focus(); return; }
+      c.msgs.push(['Tú', at(), v]); c.prev = 'Tú: ' + v; c.draft = '';
+      finish(c, 'Enviado a ' + c.who);
+    };
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
+    return el('div', {}, ta, el('div', { class: 'acts' },
+      el('button', { class: 'btn p', type: 'button', 'data-key': '⌘↩', 'aria-keyshortcuts': 'Meta+Enter', on: send }, 'Enviar'),
+      el('button', { class: 'btn', type: 'button', 'data-key': 'E', 'aria-keyshortcuts': 'E', on: () => setSt(c.id, 'done') }, 'Hecho'),
+      el('button', { class: 'btn', type: 'button', 'data-key': 'S', 'aria-keyshortcuts': 'S', on: () => setSt(c.id, 'later') }, 'Posponer')));
+  }
+  function approval(c) {
+    const a = S.ap[c.id];
+    const box = el('div', {}, el('pre', { class: 'cmd' }, c.cmd), el('p', { class: 'meta', style: 'margin-top:6px' }, 'En ' + c.dir));
+    const answer = (v, prev, text) => { S.ap[c.id] = v; c.at = at(); c.prev = prev; finish(c, text); };
+    if (a) box.append(el('div', { class: 'acts' },
+      el('span', { class: 'state', html: svg(a === 'sí' ? 'ok' : 'no') + (a === 'sí' ? 'Permitido una vez a las ' : 'Rechazado a las ') + c.at })));
+    // Permitir y rechazar pesan lo mismo y no tienen atajo: aprobar un comando no debe ser la salida fácil.
+    else box.append(el('div', { class: 'acts' },
+      el('button', { class: 'btn', type: 'button', on: () => answer('sí', 'Sigue trabajando', 'Permitido una vez: ' + c.who + ' sigue trabajando') }, 'Permitir una vez'),
+      el('button', { class: 'btn', type: 'button', on: () => answer('no', 'Recibió tu rechazo', 'Rechazado: ' + c.who + ' no ejecutó el comando') }, 'Rechazar')));
+    return box;
+  }
+  const scene = (mood, size) => el('div', { class: 'scene' + (size ? ' ' + size : ''), 'aria-hidden': 'true' }, el('canvas', { 'data-mood': mood }));
+
+  function drawPanel(arriving) {
+    const p = $('panel'); p.textContent = '';
+    const n = open('n'), a = open('a'), total = n.length + a.length, m = S.moment;
+    if (m === 'rest' && !S.peek) {
+      p.append(scene('night'), el('div', { class: 'calm' },
+        el('h2', { 'data-note': '1' }, 'Acoro descansa hasta el lunes a las 8:00.'),
+        el('p', { 'data-note': '2' }, 'Hasta entonces no te avisa, salvo si te escribe Camila Torres.'),
+        total ? el('p', {}, 'Para el lunes: ' + who(n.length, a.length) + '.') : null,
+        el('div', { class: 'acts' }, el('button', { class: 'link', type: 'button', 'data-note': '3', on: () => { S.peek = true; draw(); } }, 'Ver de todos modos'))),
+        el('div', { class: 'foot', role: 'status' }, 'Sin avisos hasta el lunes a las 8:00'));
+      drawNotes('rest');
+      return;
+    }
+    const closing = m === 'close' && S.closing && movable().length > 0;
+    if (closing) {
+      const k = movable().length, held = a.filter(c => c.cmd);
+      p.append(scene('dusk', 'short'), el('div', { class: 'calm' },
+        el('h2', { 'data-note': '1' }, 'Cierre del día'),
+        el('p', {}, cap(count(k, true, 'conversación puede', 'conversaciones pueden')) + ' esperar al lunes a las 9:00.'),
+        held.length ? el('p', {}, 'El permiso de ' + held.map(c => c.who).join(' y ') + ' se queda a la vista: vence antes.') : null,
+        el('div', { class: 'acts' },
+          el('button', { class: 'btn p', type: 'button', 'data-note': '3', on: moveOn }, 'Pasar al lunes'),
+          el('button', { class: 'btn', type: 'button', on: () => { S.closing = false; draw(); } }, 'Revisar ahora'))));
+    } else if (total === 0 || (m === 'close' && S.moved)) {
+      const dusk = m === 'close';
+      p.append(scene(dusk ? 'dusk' : 'day'), el('div', { class: 'calm' + (arriving ? ' arrive' : '') },
+        el('h2', { 'data-note': '1' }, dusk ? (total ? 'Lo demás queda para el lunes.' : 'Todo queda para el lunes.') : 'Todo al día.'),
+        el('p', {}, dusk ? 'Buen fin de semana.' : 'Nada te necesita ahora.')));
+    } else {
+      p.append(el('p', { class: 'sum' }, cap(who(n.length, a.length)) + (total === 1 ? ' te espera.' : ' te esperan.')));
+    }
+
+    const marks = m === 'work' && total > 0;
+    // La marca de nota de cada tira solo se ve en pantallas angostas, donde las notas van debajo del panel.
+    const tag = num => (marks ? el('i', { class: 'n', 'aria-hidden': 'true' }, 'Nota ' + num) : null);
+    [['n', 'Te necesitan', '1'], ['a', 'Agentes', '2']].forEach(([g, name, num]) => {
+      const items = open(g);
+      if (!items.length && (total === 0 || m !== 'work')) return;
+      const note = m === 'work' || (m === 'close' && g === 'a') ? num : null;
+      const sec = el('section', { class: 'group' }, el('h3', { class: 'ghead', 'data-note': note }, name, el('span', {}, String(items.length)), tag(num)));
+      // En el cierre, todo lo que puede esperar cabe en una línea, también un agente; solo los permisos siguen como filas.
+      const wait = closing ? items.filter(c => !c.cmd) : [];
+      if (!items.length) sec.append(el('p', { class: 'meta pad' }, 'Nada pendiente.'));
+      if (wait.length) sec.append(el('p', { class: 'meta pad' }, names(wait.map(c => c.who))));
+      items.filter(c => !wait.includes(c)).forEach(c => {
+        const isOpen = c.cmd ? true : S.sel === c.id;
+        sec.append(row(c, { 'aria-expanded': String(isOpen) }, () => { S.sel = c.id; draw(); }));
+        if (isOpen) sec.append(el('div', { class: 'open' }, c.cmd ? approval(c) : reply(c)));
+      });
+      p.append(sec);
+    });
+    p.append(el('section', { class: 'group' },
+      el('h3', { class: 'ghead', 'data-note': m === 'work' ? '3' : null }, 'Lo demás', el('span', {}, '12'), tag('3')),
+      el('p', { class: 'meta pad line' }, el('i', { class: 'lamp', 'aria-hidden': 'true' }), '9 correos y 3 canales sin mención')));
+
+    // La nota «Nada se pierde» va junto a lo que se puede deshacer: el botón antes, el pie después.
+    const foot = el('div', { class: 'foot', role: 'status', 'data-note': m === 'close' && S.last && S.last.undo ? '3' : null });
+    if (S.last) {
+      foot.append(S.last.text);
+      if (S.last.undo) foot.append(el('button', { class: 'link', type: 'button', on: undo }, 'Deshacer'));
+    } else if (m === 'rest') {
+      foot.append('En descanso hasta el lunes', el('button', { class: 'link', type: 'button', on: () => { S.peek = false; draw(); } }, 'Volver al descanso'));
+    } else foot.append('Conectado a 4 fuentes');
+    p.append(foot);
+    drawNotes(m === 'work' ? (total ? 'work' : 'clear') : m, marks);
+  }
+
+  function drawNotes(kind, marks) {
+    const ol = $('notes');
+    ol.toggleAttribute('data-marks', !!marks);
+    if (ol.dataset.kind !== kind) {
+      ol.dataset.kind = kind; ol.textContent = '';
+      NOTES[kind].forEach(([t, d], i) => ol.append(el('li', {}, el('span', { class: 'n' }, String(i + 1)), el('span', {}, el('b', {}, t), d))));
+    }
+    placeNotes();
+  }
+  // En pantalla ancha cada nota se alinea con lo que explica, en el orden en que aparece en el panel;
+  // una nota sin ancla sigue a la anterior.
+  function placeNotes() {
+    const ol = $('notes');
+    if (!ol.firstElementChild || getComputedStyle(ol.firstElementChild).position !== 'absolute') { ol.style.minHeight = ''; return; }
+    const top = ol.getBoundingClientRect().top;
+    let key = -Infinity, floor = 0;
+    [...ol.children].map((li, i) => {
+      const a = $('panel').querySelector(`[data-note="${i + 1}"]`);
+      const y = a ? a.getBoundingClientRect().top - top + 2 : null;
+      if (y !== null) key = y;
+      return { li, y, key };
+    }).sort((m, n) => m.key - n.key).forEach(({ li, y }) => {
+      const at = Math.max(y === null ? floor : y, floor);
+      li.style.top = at + 'px';
+      floor = at + li.offsetHeight + 18;
+    });
+    ol.style.minHeight = floor + 'px';
+  }
+
+  function visible() {
+    const q = plain(S.q.trim());
+    return C.filter(c => {
+      if (q) return plain([c.who, c.where, c.prev, c.title, ...c.msgs.map(m => m[2])].join(' ')).includes(q);
+      if (S.filter === 'inbox') return S.st[c.id] === 'open';
+      if (S.filter === 'later' || S.filter === 'done') return S.st[c.id] === S.filter;
+      return c.src === S.filter && S.st[c.id] === 'open';
+    });
+  }
+  function drawSide() {
+    const s = $('side'); s.textContent = '';
+    const b = (key, label, n, lead) => el('button', { type: 'button', 'aria-pressed': String(S.filter === key && !S.q), on: () => {
+        S.filter = key; S.q = ''; $('q').value = '';
+        const v = visible(); if (v.length && !v.some(c => c.id === S.win)) S.win = v[0].id;
+        draw();
+      } },
+      el('span', { class: 'slot', html: lead }), label, n ? el('em', {}, String(n)) : null);
+    const count = f => C.filter(f).length;
+    s.append(b('inbox', 'Bandeja', count(c => S.st[c.id] === 'open'), svg('inbox')), b('later', 'Pospuestas', count(c => S.st[c.id] === 'later'), svg('later')),
+      b('done', 'Hechas', count(c => S.st[c.id] === 'done'), svg('done')), el('h3', {}, 'Fuentes'));
+    // Cada fuente es una línea de la consola: su lámpara se enciende si alguien espera en ella.
+    ['mail', 'mm', 'wa', 'ag'].forEach(k => {
+      const n = count(c => c.src === k && S.st[c.id] === 'open');
+      s.append(b(k, NAMES[k], n, `<i class="lamp${n ? ' on' : ''}"></i>`));
+    });
+    if (S.moment === 'rest') s.append(el('p', { class: 'resting', html: svg('moon') + 'Descanso hasta el lunes' }));
+  }
+  function drawList() {
+    const l = $('list'); l.textContent = '';
+    const v = visible();
+    if (!v.length && !S.q && S.filter === 'inbox') {
+      l.append(el('div', { class: 'empty clear' }, scene(S.moment === 'rest' ? 'night' : S.moment === 'close' ? 'dusk' : 'day'),
+        el('h2', {}, 'Todo al día.'), el('p', {}, 'Nada te necesita ahora.')));
+    } else if (!v.length) l.append(el('p', { class: 'empty' }, S.q ? 'Nada coincide con esa búsqueda.' : 'Aquí no hay nada pendiente.'));
+    v.forEach(c => l.append(row(c, { 'aria-current': String(S.win === c.id) }, () => { S.win = c.id; draw(); })));
+  }
+  function drawConv() {
+    const a = $('conv'); a.textContent = '';
+    const c = C.find(x => x.id === S.win);
+    // Lo que ya no está en la lista no queda abierto con botones de algo resuelto.
+    if (!c || !visible().includes(c)) { a.append(el('p', { class: 'none' }, 'Ninguna conversación seleccionada.')); return; }
+    a.append(el('div', {}, el('h2', {}, c.title), el('p', { class: 'meta' }, NAMES[c.src] + ' · ' + c.who)), el('p', { class: 'why' }, 'Por qué está aquí: ' + c.why));
+    c.msgs.forEach(m => a.append(el('div', { class: 'msg' }, el('b', {}, m[0]), el('span', { class: 'meta' }, m[1]), el('p', {}, m[2]))));
+    if (c.file) a.append(el('div', {}, el('span', { class: 'file', html: svg('file') + c.file })));
+    if (c.img) a.append(el('p', { class: 'meta' }, 'Se bloquearon 2 imágenes remotas. ', el('button', { class: 'link', type: 'button', on: () => { c.img = false; draw(); } }, 'Mostrar')));
+    a.append(el('div', { class: 'end' }, c.cmd ? approval(c) : S.st[c.id] === 'open' ? reply(c) : settled(c)));
+  }
+  function settled(c) {
+    const later = S.st[c.id] === 'later';
+    return el('div', { class: 'acts' },
+      el('span', { class: 'state', html: svg(later ? 'later' : 'done') + (later ? 'Pospuesta hasta el lunes a las 9:00' : 'Hecha') }),
+      el('button', { class: 'link', type: 'button', on: () => {
+        S.st[c.id] = 'open'; S.filter = 'inbox'; S.q = ''; $('q').value = ''; S.last = null; draw();
+      } }, later ? 'Traer ahora' : 'Reabrir'));
+  }
+  function drawTray() {
+    const n = open('n').length + open('a').length, rest = S.moment === 'rest', t = $('tray');
+    t.dataset.count = n;
+    t.innerHTML = mark(rest, !rest && n > 0) + '<span class="sr">' + (rest ? 'Acoro descansa hasta el lunes a las 8:00'
+      : n ? 'Acoro: ' + n + (n === 1 ? ' conversación te necesita' : ' conversaciones te necesitan') : 'Acoro: todo al día') + '</span>';
+    $('clock').textContent = 'vie 18 dic ' + at();
+  }
+  function drawCtl() {
+    document.querySelectorAll('[data-moment]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.moment === S.moment)));
+    document.querySelectorAll('[data-pick]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.pick === root.dataset.theme)));
+    document.querySelectorAll('.seg [role="radio"]').forEach(b => { b.tabIndex = b.getAttribute('aria-checked') === 'true' ? 0 : -1; });
+  }
+  function draw() {
+    const total = open('n').length + open('a').length;
+    const arriving = S.prev > 0 && total === 0 && S.moment !== 'rest' && !reduce.matches;
+    S.prev = total;
+    drawCtl(); drawTray(); drawPanel(arriving); drawSide(); drawList(); drawConv();
+    if (arriving) settle(); else paintAll(progress());
+  }
+
+  // Paisaje de los momentos tranquilos: la cordillera y el lago de la familia, grabados en líneas
+  // horizontales grises. Una línea más gruesa es más sombra; el cielo queda limpio.
+  const probe = document.createElement('i');
+  probe.hidden = true;
+  document.body.append(probe);
+  const rgbOf = name => { probe.style.color = `var(${name})`; return getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).join(','); };
+  const rand = seed => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const smooth = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); };
+  const crags = x => .026 * Math.sin(39 * x) + .015 * Math.sin(71 * x) + .009 * Math.sin(153 * x) + .005 * Math.sin(373 * x) + .003 * Math.cos(617 * x);
+  const bump = (x, c, k) => Math.exp(-Math.pow((x - c) * k, 2));
+  // El cerro alto a la derecha, un cordón lejano y otro cercano; entre ellos, un valle para el sol.
+  function crest(x) {
+    const t = (x - .5) / .3;
+    if (t < 0) return .625 - .02 * t;
+    if (t > 1) { const e = t - 1; return .24 + .58 * (e * e / (e + .055) + .008 * Math.sin(48 * e)); }
+    return .625 - .385 * t + .015 * Math.sin(4 * Math.PI * t) + .004 * Math.sin(10 * Math.PI * t);
+  }
+  const far = x => .55 - .07 * bump(x, .14, 8) - .04 * bump(x, .58, 7) + .1 * bump(x, .36, 9) + .5 * crags(x);
+  const near = x => .63 - .035 * bump(x, .22, 10) + .03 * bump(x, .36, 10) + .4 * crags(1.4 * x + 7);
+  // Tono de 0 (cielo) a 1 (sombra): los cerros cercanos pesan más que la cordillera del fondo,
+  // y la cresta del cerro alto queda con una línea fina de luz. Los pliegues del cerro van a
+  // frecuencia k, atada al paso de las líneas para que no choquen con él.
+  function tone(x, v, k) {
+    if (v >= near(x)) return .5 + .08 * Math.sin(17 * x + 3) + .05 * Math.sin(47 * x + 1);
+    if (v >= far(x)) return .24 + .04 * Math.sin(29 * x + 1);
+    const h = v - crest(x);
+    if (h < 0) return 0;
+    const u = x + h * .31 + .02 * Math.sin(19 * x + 7 * h);
+    const folds = .5 + .34 * Math.sin(k * u) + .16 * Math.sin(1.8 * k * u + 4 * h);
+    return .05 + (.16 + .5 * folds) * smooth(h / .06);
+  }
+  const cache = new Map();
+  function layer(mood, W, H, dpr) {
+    const key = [mood, W, H].join('|');
+    if (cache.has(key)) return cache.get(key);
+    const hz = Math.round(H * .66), p = 3 * dpr, q = dpr / 4, wr = rand(311), col = W * (mood === 'night' ? .3 : .36);
+    // Un pliegue del cerro mide cinco pasos de línea, sea cual sea el ancho del paisaje.
+    const k = W / (5 * p), min = 3 * dpr;
+    const edge = x => smooth(x / .12) * smooth((1 - x) / .08);
+    const lines = [], water = [], glints = [], stars = [], sky = new Path2D();
+    sky.moveTo(0, 0);
+    for (let i = 0; i <= W; i++) { const x = i / W; sky.lineTo(i, Math.min(crest(x), far(x), near(x)) * H); }
+    sky.lineTo(W, 0);
+    sky.closePath();
+    // Montes: cada línea se corta en tramos del mismo grosor. Un tramo de menos de tres píxeles no
+    // queda suelto: si toca otro tramo toma su grosor, si queda solo se borra, y un hueco así se cierra.
+    for (let y = p / 2; y < hz; y += p) {
+      const runs = [];
+      let run = null;
+      for (let i = 0; i <= W; i++) {
+        const th = i < W ? Math.round(tone(i / W, y / H, k) * edge(i / W) * p * .8 / q) * q : 0;
+        if (run && run[3] === th) { run[2]++; continue; }
+        if (run) runs.push(run);
+        run = [i, y, 1, th];
+      }
+      runs.forEach((r, n) => {
+        if (r[2] >= min) return;
+        const a = runs[n - 1], b = runs[n + 1], ia = !!a && a[3] > 0, ib = !!b && b[3] > 0;
+        if (r[3] > 0) r[3] = ia ? a[3] : ib ? b[3] : 0;
+        else if (ia && ib) r[3] = Math.min(a[3], b[3]);
+      });
+      let last = null;
+      for (const r of runs) {
+        if (last && last[3] === r[3] && last[0] + last[2] === r[0]) { last[2] += r[2]; continue; }
+        if (r[3] > 0) lines.push(r);
+        last = r;
+      }
+    }
+    // Lago: líneas cortadas que se separan hacia el frente y reflejan los cerros.
+    const R = H * .1;
+    for (let k = 1; ; k++) {
+      const y = hz + p * (k + k * k * .06);
+      if (y > H - dpr) break;
+      const depth = (y - hz) / (H - hz), mv = (hz - (y - hz) * 1.3) / H;
+      for (let x = wr() * 8 * dpr; x < W;) {
+        const len = (8 + wr() * 64 * (1 - depth * .5)) * dpr, mid = Math.min(1, (x + len / 2) / W);
+        const th = (.45 + 1.1 * tone(mid, mv, k)) * dpr * edge(mid) * (1 - depth * .25);
+        if (th > .15) water.push([x, y, len, th, wr() * 6.283]);
+        x += len + (3 + wr() * 18 * (1 + depth)) * dpr;
+      }
+      for (let n = 0; n < 2; n++) {
+        const gl = (.35 + wr() * .65) * R * (1.1 - depth * .5);
+        glints.push([col - gl / 2 + (wr() - .5) * R * .5, y, gl, 1.2 * dpr]);
+      }
+    }
+    if (mood === 'night') for (let k = 0; k < 14; k++) stars.push([W * (.06 + wr() * .88), hz * (.06 + wr() * .5)]);
+    const L = { lines, water, glints, stars, sky, hz, col };
+    cache.set(key, L);
+    return L;
+  }
+  function paint(cv, t) {
+    const mood = cv.dataset.mood, dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (!w || !h) return;
+    const W = Math.round(w * dpr), H = Math.round(h * dpr);
+    if (cv.width !== W) cv.width = W;
+    if (cv.height !== H) cv.height = H;
+    const L = layer(mood, W, H, dpr), g = cv.getContext('2d');
+    // Al quedar al día, las líneas salen desde el horizonte hacia fuera y el sol sube un poco.
+    const e = 1 - Math.pow(2, -10 * t), reach = e * H, rise = (1 - e) * 10 * dpr;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = g.strokeStyle = `rgb(${rgbOf('--scene')})`;
+    g.globalAlpha = 1;
+    for (const [x, y, len, th] of L.lines) if (L.hz - y <= reach) g.fillRect(x, y - th / 2, len, th);
+    for (const [x, y, len, th, ph] of L.water) if (y - L.hz <= reach) g.fillRect(x + (1 - e) * 4 * dpr * Math.sin(ph + t * 9), y - th / 2, len, th);
+    for (const [x, y, len, th] of L.glints) if (y - L.hz <= reach) g.fillRect(x, y - th / 2, len, th);
+    g.save();
+    g.clip(L.sky);
+    if (mood === 'night') {
+      g.globalAlpha = .55;
+      for (const [x, y] of L.stars) g.fillRect(x, y, dpr, dpr);
+      g.globalAlpha = 1;
+      // La luna va en contorno, como el sol: el borde de la luna y la curva de su sombra,
+      // que la corta donde los dos círculos se cruzan.
+      const cy = H * .27, r = H * .08, ox = r * .45, oy = -r * .2, rs = r * .86;
+      const d = Math.hypot(ox, oy), t = Math.atan2(oy, ox), a = (d * d + r * r - rs * rs) / (2 * d);
+      const al = Math.acos(a / r), be = Math.atan2(Math.sqrt(r * r - a * a), a - d);
+      g.lineWidth = 1.25 * dpr;
+      g.lineJoin = 'round';
+      g.beginPath();
+      g.arc(L.col, cy, r, t + al, t - al);
+      g.arc(L.col + ox, cy + oy, rs, t - be, t + be, true);
+      g.closePath();
+      g.stroke();
+    } else {
+      const R = H * (mood === 'dusk' ? .13 : .1);
+      g.lineWidth = 1.25 * dpr;
+      g.beginPath(); g.arc(L.col, L.hz - R * (mood === 'dusk' ? .25 : 1.45) + rise, R, 0, 6.2832); g.stroke();
+    }
+    g.restore();
+    g.globalAlpha = 1;
+  }
+  let t0 = 0, raf = 0;
+  const progress = () => (t0 ? Math.min(1, (performance.now() - t0) / 1600) : 1);
+  const paintAll = (t = 1) => document.querySelectorAll('canvas[data-mood]').forEach(cv => paint(cv, t));
+  function settle() {
+    t0 = performance.now();
+    cancelAnimationFrame(raf);
+    const step = () => { const t = progress(); paintAll(t); if (t < 1) raf = requestAnimationFrame(step); else t0 = 0; };
+    step();
+  }
+
+  function setMoment(m) {
+    S.moment = m; S.closing = true; S.moved = false; S.peek = false; S.last = null;
+    if (m !== 'work') S.sel = null;
+    else if (!S.sel) { const f = C.find(c => S.st[c.id] === 'open' && !c.cmd); S.sel = f ? f.id : null; }
+    draw();
+  }
+  document.querySelectorAll('[data-moment]').forEach(b => b.addEventListener('click', () => setMoment(b.dataset.moment)));
+  // El tema cambia de golpe, como en macOS: sin transiciones a medio camino.
+  document.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+    root.classList.add('instant');
+    root.dataset.theme = b.dataset.pick;
+    drawCtl(); paintAll();
+    getComputedStyle(root).color;
+    requestAnimationFrame(() => root.classList.remove('instant'));
+  }));
+  document.querySelectorAll('.seg').forEach(group => group.addEventListener('keydown', e => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const items = [...group.querySelectorAll('[role="radio"]')];
+    const next = items[(items.indexOf(document.activeElement) + step + items.length) % items.length];
+    next.click(); next.focus();
+  }));
+  $('q').addEventListener('input', e => {
+    S.q = e.target.value;
+    const v = visible(); if (v.length && !v.some(c => c.id === S.win)) S.win = v[0].id;
+    drawSide(); drawList(); drawConv(); paintAll(progress());
+  });
+
+  // Atajos de teclado: J y K mueven, R lleva a la respuesta, E marca hecho, S pospone y ⌘K busca.
+  // Actúan sobre el panel o sobre la ventana, según dónde se tocó por última vez.
+  let scope = 'panel';
+  const track = e => { const t = e.target; if (t && t.closest) scope = t.closest('.win') ? 'win' : t.closest('#panel') ? 'panel' : scope; };
+  document.addEventListener('focusin', track);
+  document.addEventListener('pointerdown', track);
+  document.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('q').focus(); $('q').select(); return; }
+    const k = e.key.length === 1 ? e.key.toLowerCase() : '';
+    if (!k || !'jkres'.includes(k) || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, [role="radio"]')) return;
+    const win = scope === 'win';
+    if (!win && S.moment === 'rest' && !S.peek) return;
+    // En el cierre el panel no tiene líneas para responder: lo que espera va en una línea y el permiso no tiene atajo.
+    const list = win ? visible() : C.filter(c => S.st[c.id] === 'open' && !c.cmd && !(S.moment === 'close' && S.closing));
+    const cur = list.find(c => c.id === (win ? S.win : S.sel));
+    e.preventDefault();
+    if (k === 'j' || k === 'k') {
+      const i = list.indexOf(cur), next = list[i < 0 ? 0 : Math.max(0, Math.min(list.length - 1, i + (k === 'j' ? 1 : -1)))];
+      if (!next) return;
+      if (win) S.win = next.id; else S.sel = next.id;
+      draw();
+    } else if (cur && !cur.cmd && S.st[cur.id] === 'open') {
+      if (k === 'e') setSt(cur.id, 'done');
+      else if (k === 's') setSt(cur.id, 'later');
+      else { const ta = $(win ? 'conv' : 'panel').querySelector('textarea'); if (ta) ta.focus(); }
+    }
+  });
+  addEventListener('resize', () => { placeNotes(); paintAll(progress()); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paintAll(progress()));
+
+  // Enlaces directos para revisar un estado: #oscuro, #claro, #cierre, #descanso, #aldia, #ver.
+  const TH = { sistema: 'system', claro: 'light', oscuro: 'dark' }, MO = { tarde: 'work', cierre: 'close', descanso: 'rest' };
+  decodeURIComponent(location.hash.slice(1)).split(',').forEach(h => {
+    if (TH[h]) root.dataset.theme = TH[h];
+    if (MO[h]) S.moment = MO[h];
+    if (h === 'aldia') C.forEach(c => { S.st[c.id] = 'done'; });
+    if (h === 'ver') S.peek = true;
+  });
+  if (S.moment !== 'work') S.sel = null;
+  $('atempo').innerHTML = ATEMPO;
+  draw();
+})();
+</script>
+</body>
+</html>
