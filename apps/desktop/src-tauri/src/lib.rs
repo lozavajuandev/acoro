@@ -2,6 +2,7 @@
 //! Sielio Inbox's resident app: the mark in the menu bar, the panel under it, and the full window on
 //! demand.
 
+mod agents;
 mod commands;
 mod inbox;
 mod mark;
@@ -25,7 +26,17 @@ pub fn run() {
     let builder = builder.plugin(tauri_nspanel::init());
 
     let app = builder
+        .plugin(
+            tauri::plugin::Builder::<_, ()>::new("stay-local")
+                .on_navigation(|_, url| window::is_local(url))
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
+            agents::agent_clients,
+            agents::agent_start,
+            agents::agent_input,
+            agents::agent_resize,
+            agents::agent_close,
             inbox::manage_source,
             inbox::oauth_clients,
             inbox::snapshot,
@@ -40,6 +51,8 @@ pub fn run() {
             inbox::defer_rest_of_day,
             inbox::undo_defer,
             inbox::set_moment_override,
+            inbox::origin,
+            inbox::open_origin,
             commands::locale,
             commands::open_window,
             commands::hide_panel,
@@ -52,6 +65,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let handle = app.handle();
+            app.manage(agents::Agents::default());
             tray::create(handle)?;
             inbox::start(handle)?;
             panel::create(handle)?;
@@ -62,14 +76,30 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, event| {
-            if w.label() == window::LABEL && matches!(event, WindowEvent::Destroyed) {
-                window::closed(w.app_handle());
+            if w.label() != window::LABEL {
+                return;
+            }
+            let sessions = w.state::<agents::Agents>();
+            match event {
+                WindowEvent::CloseRequested { api, .. } if sessions.running() => {
+                    api.prevent_close();
+                    let _ = w.hide();
+                    window::closed(w.app_handle());
+                }
+                WindowEvent::Destroyed => {
+                    sessions.clear();
+                    window::closed(w.app_handle());
+                }
+                _ => {}
             }
         })
         .build(tauri::generate_context!())
         .expect("Sielio Inbox could not start");
 
-    app.run(|_, event| {
+    app.run(|handle, event| {
+        if matches!(event, RunEvent::Exit) {
+            handle.state::<agents::Agents>().clear();
+        }
         // Closing the window does not quit: Sielio Inbox stays in the menu bar.
         if let RunEvent::ExitRequested {
             api, code: None, ..

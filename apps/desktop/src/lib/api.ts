@@ -14,16 +14,31 @@ import type {
   Snapshot,
 } from './types';
 
-export type Provider = 'openai' | 'claude' | 'slack' | 'gmail' | 'googlechat' | 'teams';
+export type Agent = 'codex' | 'claude';
+export type Clients = Record<Agent, boolean> & { folders: boolean };
+export type Provider = 'openai' | 'claude' | 'slack' | 'gmail' | 'googlechat' | 'teams' | 'mattermost' | 'agents';
 export type SourceRequest = { provider: Provider } & (
   | { action: 'connect'; target: string; secret: string }
   | { action: 'oauth'; clientId: string; target?: string; secret?: string }
+  | { action: 'select'; target: string }
   | { action: 'refresh' | 'disconnect' | 'cancel' }
 );
 
+/** Where an agent session goes on: the app that runs it, a terminal of Inbox, or an answer from here. */
+export interface Origin {
+  app: string | null;
+  resume: boolean;
+  reply: boolean;
+}
+
 export interface Api {
+  onRooms?(cb: (rooms: [string, string][]) => void): () => void;
+  agentClients?(): Promise<Clients>;
   oauthClients?(): Promise<Partial<Record<Provider, string | null>>>;
   manageSource?(input: SourceRequest): Promise<void>;
+  origin?(id: string): Promise<Origin>;
+  /** Shell: show the app that runs an agent session. */
+  openOrigin?(id: string): Promise<void>;
   snapshot(): Promise<Snapshot>;
   conversation(id: string): Promise<ConversationDetail>;
   reply(id: string, text: string): Promise<MessageView>;
@@ -61,7 +76,7 @@ async function tauriApi(): Promise<Api> {
   const { invoke } = await import('@tauri-apps/api/core');
   const { listen } = await import('@tauri-apps/api/event');
   // `listen` resolves later; a caller that stops before then must still stop.
-  const subscribe = <T,>(event: string, cb: (payload: T) => void) => {
+  const subscribe = <T>(event: string, cb: (payload: T) => void) => {
     let stop: (() => void) | null = null;
     let stopped = false;
     listen<T>(event, (e) => cb(e.payload)).then((un) => {
@@ -74,8 +89,12 @@ async function tauriApi(): Promise<Api> {
     };
   };
   return {
+    onRooms: (cb) => subscribe<[string, string][]>('acoro://slack-rooms', cb),
+    agentClients: () => invoke('agent_clients'),
     oauthClients: () => invoke('oauth_clients'),
     manageSource: (input) => invoke('manage_source', { ...input }),
+    origin: (id) => invoke('origin', { id }),
+    openOrigin: (id) => invoke('open_origin', { id }),
     snapshot: () => invoke('snapshot'),
     conversation: (id) => invoke('conversation', { id }),
     reply: (id, text) => invoke('reply', { id, text }),

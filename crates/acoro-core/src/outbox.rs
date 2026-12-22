@@ -149,6 +149,10 @@ async fn call(runtime: &Runtime, item: &OutboxRecord) -> RpcResult<Called> {
     let connector = &runtime.connector;
     match item.kind {
         OutboxKind::Message => {
+            // Permissions may have changed since the message was queued.
+            if !runtime.capabilities.send_messages {
+                return Err(RpcError::not_supported("message/send"));
+            }
             let params: MessageSendParams = decode(item)?;
             timed(connector.send(params)).await.map(Called::Sent)
         }
@@ -194,12 +198,16 @@ fn audit_item(
 }
 
 /// After a reply arrives, its conversation no longer needs the person: it
-/// is done, unless something newer came in meanwhile.
+/// is done, unless something newer came in meanwhile. A session of an agent
+/// stays: the reply is its next turn, and the source tells when it ends.
 pub(crate) fn after_sent(w: &Writer<'_>, item: &OutboxRecord, now: i64) -> Result<(), StoreError> {
     let (OutboxKind::Message, Some(conversation_id)) = (item.kind, item.conversation_id) else {
         return Ok(());
     };
-    if w.triage(conversation_id)?.state != TriageStatus::Open {
+    if w.triage(conversation_id)?.state != TriageStatus::Open
+        || w.conversation(conversation_id)?
+            .is_some_and(|conversation| conversation.kind == "agentSession")
+    {
         return Ok(());
     }
     let newer = w
@@ -235,7 +243,10 @@ fn settle_in_store(
     }
     let error = match result {
         Ok(Called::Sent(sent)) => {
-            if let Some(message_id) = item.message_id {
+            // Without an id, the echo brings it.
+            if let Some(message_id) = item.message_id
+                && !sent.remote_id.is_empty()
+            {
                 let sent_at = parse_millis(&sent.sent_at).unwrap_or(now);
                 w.confirm_sent(message_id, &sent.remote_id, sent_at)?;
             }
@@ -454,6 +465,8 @@ impl Shared {
     /// Checks an unconfirmed item at the source before anything is sent again.
     async fn verify(self: &Arc<Self>, runtime: &Runtime, item: OutboxRecord) -> Step {
         match item.kind {
+            // Losing permission cannot tell us whether a previous send arrived.
+            OutboxKind::Message if !runtime.capabilities.send_messages => Step::Next,
             OutboxKind::Message => match runtime.capabilities.send_dedupe {
                 // The person decides; see `Inbox::retry_send`.
                 DedupeMode::None => Step::Next,

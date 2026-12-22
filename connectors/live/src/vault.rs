@@ -41,6 +41,9 @@ pub(crate) struct Saved {
     pub secret: String,
     #[zeroize(skip)]
     pub client: Option<oauth::Client>,
+    /// Whose account this is at the source. Only the same one may sign in again over it.
+    #[serde(default)]
+    pub who: Option<String>,
 }
 impl Saved {
     fn get(vault: &dyn Vault, provider: Provider) -> Result<Self> {
@@ -70,7 +73,14 @@ impl Connections {
     pub async fn open(dir: &Path) -> Result<(Self, Inbox)> {
         Self::open_with(dir, Arc::new(System)).await
     }
-    async fn open_with(dir: &Path, vault: Arc<dyn Vault>) -> Result<(Self, Inbox)> {
+    pub(crate) async fn open_with(dir: &Path, vault: Arc<dyn Vault>) -> Result<(Self, Inbox)> {
+        // The files are encrypted. Other users of the computer do not need to list them either.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+                .map_err(|_| "local")?;
+        }
         let path = dir.join("inbox.db");
         let guard = std::fs::OpenOptions::new()
             .create(true)
@@ -124,14 +134,7 @@ impl Connections {
                 .register_account(provider.spec(), live.clone())
                 .await
                 .map_err(|_| "local")?;
-            accounts.insert(
-                provider,
-                Account {
-                    live,
-                    saved,
-                    access: None,
-                },
-            );
+            accounts.insert(provider, Slot::new(live, saved, None));
         }
         Ok((
             Self {
@@ -139,6 +142,7 @@ impl Connections {
                 vault,
                 _guard: guard,
                 pending: Mutex::new(None),
+                choice: Mutex::new(None),
             },
             inbox,
         ))
@@ -146,10 +150,25 @@ impl Connections {
 }
 
 #[cfg(test)]
+pub(crate) use tests::Memory;
+#[cfg(test)]
 mod tests {
     use super::*;
     #[derive(Default)]
-    struct Memory(std::sync::Mutex<HashMap<String, Vec<u8>>>);
+    pub(crate) struct Memory(std::sync::Mutex<HashMap<String, Vec<u8>>>);
+    impl Memory {
+        pub fn names(&self) -> Vec<String> {
+            let mut names: Vec<_> = self.0.lock().unwrap().keys().cloned().collect();
+            names.sort();
+            names
+        }
+        /// Edits a saved credential, as if the provider had changed its mind.
+        pub fn swap(&self, name: &str, old: &str, new: &str) {
+            let mut all = self.0.lock().unwrap();
+            let text = String::from_utf8(all[name].clone()).unwrap();
+            all.insert(name.into(), text.replace(old, new).into_bytes());
+        }
+    }
     impl Vault for Memory {
         fn read(&self, name: &str) -> Result<Option<Zeroizing<Vec<u8>>>> {
             Ok(self
@@ -202,6 +221,7 @@ mod tests {
             target: "C123456".into(),
             secret: "fictional-credential".into(),
             client: None,
+            who: None,
         };
         let live = Live::new(p, saved.target.clone(), saved.secret.clone()).unwrap();
         let batch = vec![
@@ -215,7 +235,16 @@ mod tests {
             ),
         ];
         sources
-            .register(&inbox, live, saved, None, batch)
+            .register(
+                &inbox,
+                live,
+                saved,
+                None,
+                Batch {
+                    events: batch,
+                    ..Batch::default()
+                },
+            )
             .await
             .unwrap();
         drop(inbox);

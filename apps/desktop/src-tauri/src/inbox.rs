@@ -35,6 +35,9 @@ pub fn start(app: &AppHandle) -> anyhow::Result<()> {
         let (sources,inbox)=tauri::async_runtime::block_on(Connections::open(&dir))
             .map_err(|kind|anyhow::anyhow!("Cannot open the encrypted inbox ({kind}). Check the system keyring and close other instances."))?;
         app.manage(sources);
+        // The agents work on their own: their lamps follow them without being asked.
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move { handle.state::<Connections>().follow().await });
         inbox
     };
     let events = inbox.subscribe();
@@ -103,13 +106,6 @@ pub async fn conversation(inbox: State<'_, Inbox>, id: String) -> Answer<Convers
 
 #[tauri::command]
 pub async fn reply(inbox: State<'_, Inbox>, id: String, text: String) -> Answer<MessageView> {
-    let detail = inbox.conversation(&id).await.map_err(failed)?;
-    if matches!(
-        detail.row.account_id.as_str(),
-        "live-gmail" | "live-slack" | "live-googlechat" | "live-teams"
-    ) {
-        return Err("read_only".into());
-    }
     inbox.reply(&id, &text).await.map_err(failed)
 }
 
@@ -172,7 +168,43 @@ pub async fn set_moment_override(inbox: State<'_, Inbox>, moment: Option<Moment>
     inbox.set_moment_override(moment).await.map_err(failed)
 }
 
-/// Only public registration IDs, never a token or a desktop secret.
+/// The agent session behind a conversation. The view only names the conversation.
+pub async fn session(app: &AppHandle, id: &str) -> Answer<Option<acoro_connector_live::Session>> {
+    let (Some(inbox), Some(sources)) = (app.try_state::<Inbox>(), app.try_state::<Connections>())
+    else {
+        return Ok(None);
+    };
+    let (account, remote) = inbox.origin(id).await.map_err(failed)?;
+    Ok(sources.session(&account, &remote).await)
+}
+/// Where a session can go on: the app that runs it, or a terminal of Inbox.
+#[tauri::command]
+pub async fn origin(app: AppHandle, id: String) -> Answer<serde_json::Value> {
+    let session = session(&app, &id).await?;
+    Ok(serde_json::json!({
+        "app": session.as_ref().and_then(|s| s.app.as_ref()).map(|app| app.name),
+        "resume": session.as_ref().is_some_and(|s| s.resume.is_some()),
+        "reply": session.is_some_and(|s| s.reply),
+    }))
+}
+/// Shows the app that runs a session.
+#[tauri::command]
+pub async fn open_origin(app: AppHandle, id: String) -> Answer<()> {
+    let session = session(&app, &id).await?;
+    let bundle = session.and_then(|s| s.app).ok_or("missing_app")?.bundle;
+    let open = move || {
+        std::process::Command::new("/usr/bin/open")
+            .args(["-b", bundle])
+            .status()
+    };
+    match tauri::async_runtime::spawn_blocking(open).await {
+        Ok(Ok(status)) if status.success() => Ok(()),
+        _ => Err("missing_app".into()),
+    }
+}
+
+/// What the forms already know: public registration IDs and the names of the computers whose
+/// agents are read. Never a token or a desktop secret.
 #[tauri::command]
 pub async fn oauth_clients(sources: State<'_, Connections>) -> Answer<serde_json::Value> {
     let google = sources.google_id().await;
@@ -181,6 +213,7 @@ pub async fn oauth_clients(sources: State<'_, Connections>) -> Answer<serde_json
         "googlechat": google,
         "teams": Provider::Teams.client_id(),
         "slack": Provider::Slack.client_id(),
+        "agents": sources.machines().await,
     }))
 }
 
@@ -218,8 +251,16 @@ pub async fn manage_source(
                     target.unwrap_or_default(),
                     client_id.unwrap_or_default(),
                     secret.unwrap_or_default(),
+                    |rooms| {
+                        window
+                            .emit("acoro://slack-rooms", rooms)
+                            .map_err(|_| "local")
+                    },
                 )
                 .await
+        }
+        "select" if provider == Provider::Slack => {
+            sources.choose_slack(target.ok_or("channel")?).await
         }
         "cancel" => sources.cancel().await,
         "refresh" => sources.refresh(provider).await,

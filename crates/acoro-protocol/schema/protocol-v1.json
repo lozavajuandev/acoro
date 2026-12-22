@@ -577,6 +577,11 @@
           "default": "none",
           "description": "How a repeated send is avoided."
         },
+        "sendMessages": {
+          "default": false,
+          "description": "The account can send messages (`message/send`). Read-only by default.",
+          "type": "boolean"
+        },
         "threads": {
           "default": false,
           "description": "Replies can go to a thread.",
@@ -1078,6 +1083,7 @@
             "mute": false,
             "reactions": false,
             "sendDedupe": "none",
+            "sendMessages": false,
             "threads": false
           },
           "description": "What it can do."
@@ -1394,7 +1400,7 @@
       "description": "Result of `message/send`.",
       "properties": {
         "remoteId": {
-          "description": "Id of the message at the source.",
+          "description": "Id of the message at the source. Empty when the source took the\nmessage and gives its id later: its echo must then carry the\n`clientId`.",
           "type": "string"
         },
         "sentAt": {

@@ -121,6 +121,7 @@ export function createMockApi(clock: () => Date = () => new Date(), options: Moc
       state: c.state,
       snoozedUntil: c.snoozedUntil,
       reason: c.reason,
+      agentState: c.source === 'agent' ? 'waiting' : null,
       isNew: !!c.isNew,
       unread: 0,
       approval: c.approval,
@@ -149,7 +150,7 @@ export function createMockApi(clock: () => Date = () => new Date(), options: Moc
       };
       const sources: SourceLine[] = SOURCES.map((s) => {
         const n = open.filter((c) => c.accountId === s.accountId && c.kind !== 'rest').length;
-        return { ...s, status: 'connected', open: n, lit: n > 0 };
+        return { ...s, canReply: true, status: 'connected', open: n, lit: n > 0 };
       });
       return {
         generatedAt: clock().toISOString(),

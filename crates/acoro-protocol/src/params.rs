@@ -201,7 +201,9 @@ pub struct MessageSendParams {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MessageSendResult {
-    /// Id of the message at the source.
+    /// Id of the message at the source. Empty when the source took the
+    /// message and gives its id later: its echo must then carry the
+    /// `clientId`.
     pub remote_id: String,
     /// When the source accepted it (RFC 3339).
     pub sent_at: String,

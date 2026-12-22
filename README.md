@@ -4,7 +4,7 @@
 
 Sielio Inbox brings email, team threads and conversations with AI agents into one inbox. The demo uses a sample console, where each source is a line and a lit lamp means someone is waiting. You reply in place, mark things done, snooze them, and approve an agent's command after reading all of it. Anyone can add a source by writing a connector.
 
-**In development.** The desktop app stores history locally in SQLCipher and credentials in the OS keyring. Use Connections to authorize Gmail, Google Chat, Slack and Teams via OAuth or add OpenAI and Claude API keys. Message refresh is manual. The web demo uses fictional data. See the [registration and connection guide](docs/integraciones.md) and [plan](docs/plan.md) in Spanish.
+**In development.** The desktop app stores history locally in SQLCipher and credentials in the OS keyring. Open Agent threads to start or resume work with the installed Codex and Claude Code clients. Each client manages its account and history. The sessions you already have in Claude Code and Codex, on this computer and on others over SSH, are shown there too, and you can answer them. Mattermost messages are answered in place as well. Connections supports Gmail, Google Chat, Mattermost, Slack and Teams via OAuth, with optional API chats under advanced options. Provider registration may be required. Mattermost and agent sessions refresh on their own; the other sources when you press Refresh. The web demo uses fictional data. See the [registration and connection guide](docs/integraciones.md) and [plan](docs/plan.md) in Spanish.
 
 [dev by Jay Jay](https://juanjoselozano.com) · I also build [Sielio Focus](https://github.com/lozavajuandev/atempo), a local time tracker for Mac.
 
@@ -15,7 +15,7 @@ Sielio Inbox brings email, team threads and conversations with AI agents into on
 | `crates/acoro-protocol` | Connector protocol types and their JSON Schema | Apache-2.0 |
 | `crates/acoro-store` | Encrypted database, migrations and search | GPL-3.0-or-later |
 | `crates/acoro-core` | Inbox rules, outbox and approvals | GPL-3.0-or-later |
-| `connectors/live` | OAuth, OS keyring and OpenAI, Claude, Slack, Gmail, Google Chat and Teams sources | GPL-3.0-or-later |
+| `connectors/live` | OAuth, OS keyring and OpenAI, Claude, Mattermost, Slack, Gmail, Google Chat and Teams sources, and Claude Code and Codex sessions | GPL-3.0-or-later |
 | `connectors/fake` | A connector with fictional data, for development and tests | GPL-3.0-or-later |
 | `apps/desktop` | The menu bar app: Tauri with React views | GPL-3.0-or-later |
 | `docs` | The plan, the naming study and the clickable mockup | GPL-3.0-or-later |

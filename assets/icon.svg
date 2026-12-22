@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <!-- The app icon redrawn for small sizes (16 to 64 px): the same mark, larger, with heavier rings and no margin. -->
+  <rect x="26" y="26" width="460" height="460" rx="114" fill="#26272A" stroke="#777B80" stroke-width="10"/>
+  <g fill="none" stroke="#A1A5AA" stroke-width="24">
+    <circle cx="150" cy="342" r="62"/>
+    <circle cx="362" cy="342" r="62"/>
+  </g>
+  <circle cx="256" cy="170" r="74" fill="#F0A63A"/>
+</svg>

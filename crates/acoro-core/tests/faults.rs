@@ -383,3 +383,41 @@ async fn a_lost_answer_to_an_approval_goes_again_with_the_same_id() {
         .expect("the answered approval");
     assert_eq!(shown.status, ApprovalStatus::Approved);
 }
+
+#[tokio::test]
+async fn reconnecting_read_only_blocks_queued_replies_and_retries() {
+    let harness = Harness::start().await.restart().await;
+    let account = FakeAccount::Mattermost;
+    let snapshot = harness.snapshot().await;
+    let row = snapshot
+        .groups
+        .iter()
+        .flat_map(|g| &g.rows)
+        .find(|r| r.account_id == account.id())
+        .expect("a fictional channel");
+    let reply = harness.inbox.reply(&row.id, "Offline draft").await.unwrap();
+    assert_eq!(reply.outbox, Some(OutboxState::Queued));
+    // The new connector would return a transient error if send were called.
+    harness
+        .inbox
+        .register_account(
+            account.spec(),
+            std::sync::Arc::new(common::ManualConnector::default()),
+        )
+        .await
+        .unwrap();
+    harness.wait_outbox(&reply.id, OutboxState::Failed).await;
+    assert_eq!(
+        harness
+            .inbox
+            .retry_send(&reply.id)
+            .await
+            .unwrap_err()
+            .to_string(),
+        "read_only"
+    );
+    assert_eq!(
+        harness.outbox_state(&reply.id).await,
+        Some(OutboxState::Failed)
+    );
+}

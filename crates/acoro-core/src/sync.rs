@@ -16,6 +16,7 @@ use acoro_store::{
     OutboxKind, OutboxStatus, StoreError, TriageStatus, UpsertOutcome, Writer,
 };
 
+use crate::clean;
 use crate::outbox::after_sent;
 use crate::time::parse_millis;
 
@@ -130,7 +131,7 @@ fn identity(
         account_key,
         &IdentityUpdate {
             remote_id: &event.identity_id,
-            display_name: Some(&event.name),
+            display_name: Some(&clean::name(&event.name)),
             address: event.address.as_deref(),
             contact: event.contact,
             is_me: event.is_me,
@@ -163,6 +164,7 @@ fn conversation(
         ),
         None => None,
     };
+    let title = clean::name(&event.title);
     let kind = kind_name(event.kind);
     let agent_state = event.agent_state.map(agent_state_name);
 
@@ -172,7 +174,7 @@ fn conversation(
                 account_key,
                 remote_id: &event.conversation_id,
                 kind,
-                title: &event.title,
+                title: &title,
                 folder: event.folder.as_deref(),
                 counterpart_id,
                 muted: event.muted.unwrap_or(false),
@@ -195,7 +197,7 @@ fn conversation(
 
     let was_archived = existing.archived == Some(true);
     existing.kind = kind.to_owned();
-    existing.title.clone_from(&event.title);
+    existing.title = title;
     if event.folder.is_some() {
         existing.folder.clone_from(&event.folder);
     }
@@ -208,6 +210,11 @@ fn conversation(
     if let Some(following) = event.following {
         existing.following = following;
     }
+    // The end of a turn is news even when its last message was already here,
+    // or was written just before the person closed the conversation.
+    let turn_ended = existing.agent_state.as_deref() == Some("working")
+        && agent_state == Some("waiting")
+        && event.archived != Some(true);
     if let Some(state) = agent_state {
         existing.agent_state = Some(state.to_owned());
     }
@@ -230,6 +237,9 @@ fn conversation(
             w.set_triage_from_source(existing.id, TriageStatus::Open, now)?;
         }
         _ => {}
+    }
+    if turn_ended {
+        reopen(w, &existing, now)?;
     }
     applied.inbox = true;
     Ok(())
@@ -287,13 +297,16 @@ fn message(
     now: i64,
     applied: &mut Applied,
 ) -> Step {
-    let sent_at = millis(&event.sent_at, "sentAt")?;
-    let edited_at = optional_millis(event.edited_at.as_deref(), "editedAt")?;
+    let sent_at = clean::time(millis(&event.sent_at, "sentAt")?, now);
+    let edited_at = optional_millis(event.edited_at.as_deref(), "editedAt")?
+        .map(|edited_at| clean::time(edited_at, now));
+    let author_name = event.author_name.as_deref().map(clean::name);
+    let text = clean::body(&event.body.text);
     let conversation = conversation_or_placeholder(
         w,
         account_key,
         &event.conversation_id,
-        event.author_name.as_deref(),
+        author_name.as_deref(),
         "other",
         now,
     )?;
@@ -301,7 +314,7 @@ fn message(
         account_key,
         &IdentityUpdate {
             remote_id: &event.author,
-            display_name: event.author_name.as_deref(),
+            display_name: author_name.as_deref(),
             is_me: event.from_me.then_some(true),
             ..IdentityUpdate::default()
         },
@@ -316,11 +329,11 @@ fn message(
         remote_id: Some(&event.remote_id),
         client_id: event.client_id.as_deref(),
         author_id: Some(author.id),
-        author_name: event.author_name.as_deref().unwrap_or(&author.display_name),
+        author_name: author_name.as_deref().unwrap_or(&author.display_name),
         from_me: event.from_me,
         sent_at,
         body_format: format_name(event.body.format),
-        body: &event.body.text,
+        body: &text,
         mentions_me: event.mentions_me,
         to_me: event.to_me,
         recipient_count: event.recipient_count,
@@ -363,7 +376,10 @@ fn message(
                     Some(previous) => sent_at > previous,
                     None => sent_at > triage.changed_at,
                 };
-                if is_new {
+                // While an agent works it leaves notes. The end of its turn is what calls the person.
+                let note = conversation.kind == "agentSession"
+                    && conversation.agent_state.as_deref() == Some("working");
+                if is_new && !note {
                     reopen(w, &conversation, now)?;
                 }
             }
@@ -413,11 +429,13 @@ fn approval_request(
 ) -> Step {
     let requested_at = millis(&event.requested_at, "requestedAt")?;
     let expires_at = optional_millis(event.expires_at.as_deref(), "expiresAt")?;
+    // The command stays exactly as it would run. The views point out what it hides.
+    let agent = clean::name(&event.agent);
     let conversation = conversation_or_placeholder(
         w,
         account_key,
         &event.conversation_id,
-        Some(&event.agent),
+        Some(&agent),
         "agentSession",
         now,
     )?;
@@ -425,7 +443,7 @@ fn approval_request(
         account_key,
         conversation_id: conversation.id,
         remote_id: &event.approval_id,
-        agent: &event.agent,
+        agent: &agent,
         command: &event.command,
         cwd: &event.cwd,
         description: event.description.as_deref(),
@@ -590,6 +608,32 @@ mod tests {
     }
 
     #[test]
+    fn a_message_from_the_future_does_not_silence_the_next_one() {
+        let (mut store, key) = store();
+        let year = 60 * 24 * 365;
+        apply(
+            &mut store,
+            key,
+            vec![message("c", "m1", year, "Trampa")],
+            NOON,
+        )
+        .unwrap();
+        let id = store
+            .reader()
+            .conversation_by_remote(key, "c")
+            .unwrap()
+            .unwrap()
+            .id;
+        assert_eq!(store.reader().newest_incoming_at(id).unwrap(), Some(NOON));
+        store
+            .write(|w| w.set_triage(id, TriageStatus::Done, None, NOON))
+            .unwrap();
+        let later = NOON + 60_000;
+        apply(&mut store, key, vec![message("c", "m2", 1, "Real")], later).unwrap();
+        assert_eq!(state(&store, key, "c"), TriageStatus::Open);
+    }
+
+    #[test]
     fn a_message_before_its_conversation_waits_in_a_placeholder() {
         let (mut store, key) = store();
         apply(
@@ -660,7 +704,7 @@ mod tests {
                 channel("c_diseno", "Diseño"),
                 message("c_diseno", "m2", 10, "Segundo"),
             ],
-            NOON,
+            NOON + 10 * 60_000,
         )
         .unwrap();
         let id = store
@@ -730,6 +774,55 @@ mod tests {
         )
         .unwrap();
         assert_eq!(state(&store, key, "c_general"), TriageStatus::Done);
+    }
+
+    #[test]
+    fn the_end_of_a_turn_brings_an_agent_back_unless_muted() {
+        for muted in [false, true] {
+            let (mut store, key) = store();
+            let session = |agent_state| {
+                Event::ConversationUpsert(ConversationUpsert {
+                    conversation_id: "s".into(),
+                    kind: ConversationKind::AgentSession,
+                    title: "tienda-web".into(),
+                    folder: None,
+                    counterpart: None,
+                    muted: Some(muted),
+                    following: None,
+                    archived: None,
+                    agent_state: Some(agent_state),
+                    read_up_to: None,
+                })
+            };
+            let mut tell = |events| {
+                apply(&mut store, key, events, NOON).unwrap();
+            };
+            tell(vec![session(AgentState::Working)]);
+            let id = store
+                .reader()
+                .conversation_by_remote(key, "s")
+                .unwrap()
+                .unwrap()
+                .id;
+            store
+                .write(|w| w.set_triage(id, TriageStatus::Done, None, NOON))
+                .unwrap();
+            // Still working, even if it says how it goes.
+            let note = message("s", "m0", 1, "Voy por la mitad");
+            let works = vec![session(AgentState::Working), note];
+            apply(&mut store, key, works, NOON).unwrap();
+            assert_eq!(state(&store, key, "s"), TriageStatus::Done);
+            // Its answer was written before the person closed the line.
+            let answer = message("s", "m1", -1, "Listo");
+            let ended = vec![session(AgentState::Waiting), answer];
+            apply(&mut store, key, ended, NOON).unwrap();
+            let expected = if muted {
+                TriageStatus::Done
+            } else {
+                TriageStatus::Open
+            };
+            assert_eq!(state(&store, key, "s"), expected);
+        }
     }
 
     #[test]

@@ -169,6 +169,8 @@ pub enum DoneAction {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Capabilities {
+    /// The account can send messages (`message/send`). Read-only by default.
+    pub send_messages: bool,
     /// Replies can go to a thread.
     pub threads: bool,
     /// Messages accept reactions (`message/react`).

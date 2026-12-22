@@ -14,10 +14,12 @@ use tokio::{
 use url::Url;
 use zeroize::{ZeroizeOnDrop, Zeroizing};
 
-#[derive(Serialize, Deserialize, ZeroizeOnDrop)]
+#[derive(Clone, Serialize, Deserialize, ZeroizeOnDrop)]
 pub(crate) struct Client {
     pub(super) id: String,
     pub(super) desktop_secret: String,
+    #[serde(default)]
+    server: Option<String>,
 }
 
 pub(crate) struct Tokens {
@@ -61,6 +63,7 @@ impl Provider {
             }
             Self::Teams => "offline_access https://graph.microsoft.com/Chat.Read",
             Self::Slack => match target.as_bytes().first() {
+                None => "channels:read,channels:history,groups:read,groups:history",
                 Some(b'C') => "channels:history,groups:history",
                 Some(b'G') => "groups:history,mpim:history",
                 Some(b'D') => "im:history",
@@ -72,6 +75,31 @@ impl Provider {
 }
 
 impl Client {
+    /// A public client on a server the person chose.
+    pub fn hosted(server: &str, id: String) -> Result<Self> {
+        if id.is_empty()
+            || id.len() > 128
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
+        {
+            return Err("setup");
+        }
+        Ok(Self {
+            id,
+            desktop_secret: String::new(),
+            server: Some(super::mattermost::server(server)?),
+        })
+    }
+    fn endpoint(&self, provider: Provider, token: bool) -> Result<String> {
+        if provider.hosted() {
+            let base = self.server.as_deref().ok_or("server")?;
+            let path = if token { "access_token" } else { "authorize" };
+            return Ok(format!("{base}/oauth/{path}"));
+        }
+        let (auth, exchange) = provider.urls()?;
+        Ok(if token { exchange } else { auth }.to_owned())
+    }
     pub fn new(provider: Provider, id: String, secret: String) -> Result<Self> {
         provider.urls()?;
         let id = if id.trim().is_empty() {
@@ -92,6 +120,7 @@ impl Client {
         Ok(Self {
             id,
             desktop_secret: secret,
+            server: None,
         })
     }
     fn url(
@@ -102,15 +131,16 @@ impl Client {
         state: &str,
         challenge: &str,
     ) -> Result<Url> {
-        let mut url = Url::parse(provider.urls()?.0).map_err(|_| "invalid")?;
+        let mut url = Url::parse(&self.endpoint(provider, false)?).map_err(|_| "invalid")?;
         url.query_pairs_mut()
             .append_pair("client_id", &self.id)
             .append_pair("response_type", "code")
             .append_pair("redirect_uri", redirect)
             .append_pair("state", state)
             .append_pair("code_challenge", challenge)
-            .append_pair("code_challenge_method", "S256")
-            .append_pair(
+            .append_pair("code_challenge_method", "S256");
+        if !provider.hosted() {
+            url.query_pairs_mut().append_pair(
                 if provider == Provider::Slack {
                     "user_scope"
                 } else {
@@ -118,6 +148,7 @@ impl Client {
                 },
                 provider.scope(target)?,
             );
+        }
         if matches!(provider, Provider::Gmail | Provider::GoogleChat) {
             url.query_pairs_mut()
                 .append_pair("access_type", "offline")
@@ -128,10 +159,10 @@ impl Client {
     pub async fn authorize(&self, provider: Provider, target: &str) -> Result<Tokens> {
         let listener = TcpListener::bind((
             "127.0.0.1",
-            if provider == Provider::Slack {
-                49371
-            } else {
-                0
+            match provider {
+                Provider::Slack => 49371,
+                Provider::Mattermost => 49372,
+                _ => 0,
             },
         ))
         .await
@@ -139,6 +170,7 @@ impl Client {
         let port = listener.local_addr().map_err(|_| "port")?.port();
         let redirect = match provider {
             Provider::Slack => format!("http://localhost:{port}/callback"),
+            Provider::Mattermost => super::mattermost::REDIRECT.to_owned(),
             Provider::Teams => format!("http://localhost:{port}/"),
             _ => format!("http://127.0.0.1:{port}/"),
         };
@@ -151,7 +183,7 @@ impl Client {
             state.secret(),
             challenge.as_str(),
         )?;
-        webbrowser::open(url.as_str()).map_err(|_| "browser")?;
+        open(url.as_str())?;
         let code = timeout(
             Duration::from_secs(180),
             receive(listener, &redirect, state.secret()),
@@ -185,7 +217,8 @@ impl Client {
         if !self.desktop_secret.is_empty() {
             form.push(("client_secret", &self.desktop_secret));
         }
-        let req = http::client()?.post(provider.urls()?.1).form(&form);
+        let endpoint = self.endpoint(provider, true)?;
+        let req = http::client()?.post(endpoint).form(&form);
         let data = http::response(req)
             .await
             .map_err(|e| if e == "invalid" { "grant" } else { e })?;
@@ -220,19 +253,34 @@ fn tokens(provider: Provider, data: &Value) -> Result<Tokens> {
     })
 }
 
+#[cfg(not(test))]
+fn open(url: &str) -> Result<()> {
+    webbrowser::open(url).map_err(|_| "browser")
+}
+#[cfg(test)]
+use crate::e2e::browser as open;
+
+/// Browsers open connections they never use and any program can knock on the port, so each
+/// visitor is answered on its own and none makes the real redirect wait.
 async fn receive(listener: TcpListener, redirect: &str, state: &str) -> Result<String> {
+    let mut visitors = tokio::task::JoinSet::new();
     loop {
-        let (mut stream, peer) = listener.accept().await.map_err(|_| "port")?;
-        if !peer.ip().is_loopback() {
-            continue;
-        }
-        if let Ok(Some(answer)) = timeout(
-            Duration::from_secs(3),
-            respond(&mut stream, redirect, state),
-        )
-        .await
-        {
-            return answer;
+        tokio::select! {
+            visitor = listener.accept(), if visitors.len() < 64 => {
+                let (mut stream, peer) = visitor.map_err(|_| "port")?;
+                if !peer.ip().is_loopback() {
+                    continue;
+                }
+                let (redirect, state) = (redirect.to_owned(), Zeroizing::new(state.to_owned()));
+                visitors.spawn(timeout(Duration::from_secs(3), async move {
+                    respond(&mut stream, &redirect, &state).await
+                }));
+            }
+            Some(visitor) = visitors.join_next() => {
+                if let Ok(Ok(Some(answer))) = visitor {
+                    return answer;
+                }
+            }
         }
     }
 }
@@ -389,6 +437,45 @@ mod tests {
                 assert!(url.as_str().contains("user_scope=im%3Ahistory"))
             }
         }
+    }
+    #[test]
+    fn mattermost_uses_the_same_server_for_the_entire_public_flow() {
+        let base = "https://sample.invalid/chat";
+        let provider = Provider::Mattermost;
+        let client = Client::hosted(base, "sample".into()).unwrap();
+        let redirect = crate::mattermost::REDIRECT;
+        let url = client
+            .url(provider, base, redirect, "example", "challenge")
+            .unwrap();
+        assert_eq!(url.host_str(), Some("sample.invalid"));
+        assert_eq!(url.path(), "/chat/oauth/authorize");
+        assert_eq!(
+            client.endpoint(provider, true).unwrap(),
+            format!("{base}/oauth/access_token")
+        );
+        let params: std::collections::HashMap<_, _> = url.query_pairs().collect();
+        assert_eq!(params["redirect_uri"], redirect);
+        assert_eq!(params["code_challenge_method"], "S256");
+        assert!(!params.contains_key("client_secret"));
+        assert!(client.desktop_secret.is_empty());
+        assert!(Client::hosted(base, "sample&other".into()).is_err());
+    }
+    #[test]
+    fn slack_channel_picker_does_not_request_direct_messages() {
+        let scopes = Provider::Slack
+            .scope("")
+            .unwrap()
+            .split(',')
+            .collect::<Vec<_>>();
+        assert_eq!(
+            scopes,
+            [
+                "channels:read",
+                "channels:history",
+                "groups:read",
+                "groups:history"
+            ]
+        );
     }
     #[test]
     fn slack_uses_only_the_user_grant() {

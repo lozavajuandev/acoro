@@ -5,10 +5,10 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Approval } from '../components/Approval';
 import { Foot } from '../components/Foot';
-import { Reply } from '../components/Reply';
+import { Reply, type Go } from '../components/Reply';
 import { Row } from '../components/Row';
 import { Scene } from '../components/Scene';
-import { useTriage } from '../lib/actions';
+import { answering, isOver, useOrigin, useTriage } from '../lib/actions';
 import { reducedMotion, useApp, useDrafts, useSnapshot } from '../lib/app';
 import type { RestCounts } from '../lib/i18n';
 import { command, plainKey, typing, useKeys } from '../lib/keys';
@@ -23,7 +23,7 @@ const TROUBLE: Exclude<ConnectionStatus, 'connected'>[] = ['needsReauth', 'offli
 export function Panel({ standalone = false }: { standalone?: boolean }) {
   const { api, t, now, lang, when } = useApp();
   const { snapshot, failed, refresh } = useSnapshot();
-  const triage = useTriage();
+  const triage = useTriage(snapshot?.sources);
   const root = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
@@ -35,11 +35,13 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
   const [moved, setMoved] = useState(false);
 
   const moment = snapshot?.moment ?? 'work';
-  const open = (kind: GroupKind) => snapshot?.groups.find((g) => g.kind === kind)?.rows.filter((r) => r.state === 'open') ?? [];
+  const open = (kind: GroupKind) => snapshot?.groups.find((g) => g.kind === kind)?.rows.filter((r) => r.state === 'open' && !isOver(r)) ?? [];
   const needs = open('needsYou');
   const agents = open('agents');
   const rest = open('rest');
-  const total = needs.length + agents.length;
+  // An agent in the middle of its turn has a line, but it does not wait for anyone.
+  const waiting = agents.filter((r) => r.lamp === 'on').length;
+  const total = needs.length + waiting;
   const movable = [...needs, ...agents].filter((r) => !asksPermission(r));
   const resting = moment === 'rest' && !peek;
   const closeCard = moment === 'close' && closing && movable.length > 0;
@@ -50,6 +52,13 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
   // During the workday the first line that needs you opens by itself; someone new never does.
   const first = moment === 'work' ? (lines.find((r) => !r.isNew)?.id ?? null) : null;
   const selected = sel === undefined ? first : sel;
+
+  // Only the app that runs a session opens from here: a terminal needs the window.
+  const origin = useOrigin(lines.find((r) => r.id === selected));
+  const appOf = (r: ConversationRow): Go | undefined => {
+    const app = r.id === selected && origin?.app;
+    return app ? { label: t.openApp(app), run: () => void triage.openApp(r, app) } : undefined;
+  };
 
   // A new moment of the day starts clean.
   const [seenMoment, setSeenMoment] = useState(moment);
@@ -128,7 +137,7 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
       return;
     }
     const k = plainKey(e);
-    if (!k || !'jkres'.includes(k) || typing(e) || !lines.length) return;
+    if (!k || !'jkreso'.includes(k) || typing(e) || !lines.length) return;
     e.preventDefault();
     const i = lines.findIndex((r) => r.id === selected);
     if (k === 'j' || k === 'k') {
@@ -140,6 +149,7 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
     if (!cur) return;
     if (k === 'e') done(cur);
     else if (k === 's') snooze(cur);
+    else if (k === 'o') appOf(cur)?.run();
     else root.current?.querySelector<HTMLTextAreaElement>('.open textarea')?.focus();
   });
 
@@ -200,6 +210,7 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
               <Approval row={r} busy={triage.busy.has(r.id)} onAnswer={(d) => void triage.answer(r, d)} />
             ) : (
               <Reply
+                {...answering(r, triage.canReply(r.accountId), r.id === selected ? origin : null, t)}
                 row={r}
                 draft={drafts[r.id]?.text ?? ''}
                 busy={triage.busy.has(r.id)}
@@ -207,6 +218,7 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
                 onSend={(text) => send(r, text)}
                 onDone={() => done(r)}
                 onSnooze={() => snooze(r)}
+                go={appOf(r)}
               />
             )}
           </div>
@@ -254,7 +266,7 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
         <div className="calm">
           <h2>{t.restUntil(when(back.toISOString()))}</h2>
           <p>{t.restQuiet}</p>
-          {total > 0 && <p>{t.forLater(dayLabel(back, now, lang, t), needs.length, agents.length)}</p>}
+          {total > 0 && <p>{t.forLater(dayLabel(back, now, lang, t), needs.length, waiting)}</p>}
           <div className="acts">
             <button type="button" className="link" onClick={() => setPeek(true)}>
               {t.peek}
@@ -299,7 +311,7 @@ export function Panel({ standalone = false }: { standalone?: boolean }) {
         </>
       );
     } else {
-      head = <p className="sum">{t.summary(needs.length, agents.length)}</p>;
+      head = <p className="sum">{t.summary(needs.length, waiting)}</p>;
     }
 
     const counts: RestCounts = { newsletters: 0, channels: 0, groups: 0, other: 0 };

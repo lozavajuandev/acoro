@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The full window. It exists only while open: closing it destroys it and frees its webview. The
-//! Dock icon shows only while it is open.
+//! The full window keeps its webview while local agent sessions are running.
+//! The Dock icon shows only while the window is visible.
 
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -9,6 +9,8 @@ pub const LABEL: &str = "main";
 
 /// Opens the full window, or brings it forward, optionally on one conversation.
 pub fn open(app: &AppHandle, conversation: Option<String>) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    app.set_activation_policy(tauri::ActivationPolicy::Regular)?;
     if let Some(w) = app.get_webview_window(LABEL) {
         if let Some(id) = conversation {
             app.emit_to(LABEL, "acoro://open-conversation", id)?;
@@ -18,9 +20,6 @@ pub fn open(app: &AppHandle, conversation: Option<String>) -> tauri::Result<()> 
         w.set_focus()?;
         return Ok(());
     }
-    #[cfg(target_os = "macos")]
-    app.set_activation_policy(tauri::ActivationPolicy::Regular)?;
-
     let mut url = String::from("index.html?view=window");
     if let Some(id) = conversation {
         url.push_str("&c=");
@@ -50,6 +49,18 @@ pub fn closed(app: &AppHandle) {
     let _ = app;
 }
 
+/// The windows only show the app's own pages. Links in messages or in an agent's terminal never
+/// replace them with a site that could pass for Inbox.
+pub fn is_local(url: &tauri::Url) -> bool {
+    match (url.scheme(), url.host_str()) {
+        ("tauri", _) => true,
+        // Windows serves the app from here.
+        ("http" | "https", Some("tauri.localhost")) => true,
+        ("http", Some("localhost")) => tauri::is_dev() && url.port() == Some(1420),
+        _ => false,
+    }
+}
+
 /// Percent-encodes a conversation id for the window URL.
 fn encode(s: &str) -> String {
     s.bytes()
@@ -64,6 +75,22 @@ fn encode(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn other_sites_never_open_inside_the_windows() {
+        let local = |url: &str| super::is_local(&url.parse().unwrap());
+        assert!(local("tauri://localhost/index.html?view=panel"));
+        assert!(local("http://tauri.localhost/index.html"));
+        for url in [
+            "https://inbox.sielio.com",
+            "https://tauri.localhost.example.invalid",
+            "http://localhost:8080",
+            "file:///etc/hosts",
+            "data:text/html,hi",
+            "javascript:alert(1)",
+        ] {
+            assert!(!local(url), "{url}");
+        }
+    }
     #[test]
     fn ids_survive_the_url() {
         assert_eq!(super::encode("laura"), "laura");

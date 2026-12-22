@@ -107,7 +107,10 @@ impl FakeAccount {
 
     /// What its connector declares.
     pub fn capabilities(self) -> Capabilities {
-        let base = Capabilities::default();
+        let base = Capabilities {
+            send_messages: true,
+            ..Default::default()
+        };
         match self {
             FakeAccount::Mattermost => Capabilities {
                 threads: true,

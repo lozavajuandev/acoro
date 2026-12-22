@@ -3,8 +3,49 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useApp } from './app';
+import type { Origin } from './api';
+import type { Strings } from './i18n';
 import { nextWorkday } from './time';
-import type { ConversationRow, Decision } from './types';
+import type { ConversationRow, Decision, SourceLine } from './types';
+
+/** The account that reads the sessions of Claude Code and Codex. */
+export const AGENTS = 'live-agents';
+export const isSession = (row: ConversationRow) => row.accountId === AGENTS;
+
+/** A session nobody waits for stays under its agent, out of the inbox and the panel. */
+export const isOver = (row: ConversationRow) => row.agentState === 'ended' && row.approval?.status !== 'pending';
+
+const NOWHERE: Origin = { app: null, resume: false, reply: false };
+/** Where the session on the screen goes on. It is asked again when the session moves. */
+export function useOrigin(row: ConversationRow | null | undefined): Origin | null {
+  const { api } = useApp();
+  const [known, setKnown] = useState<{ id: string; origin: Origin } | null>(null);
+  const id = row && isSession(row) ? row.id : null;
+  const moved = row && `${row.agentState} ${row.lastAt}`;
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    (api.origin?.(id) ?? Promise.resolve(NOWHERE)).then(
+      (origin) => live && setKnown({ id, origin }),
+      () => live && setKnown({ id, origin: NOWHERE }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, id, moved]);
+  return known && known.id === id ? known.origin : null;
+}
+
+/** Whether a conversation is answered from here, and what to know first: where it goes, or why not. */
+export function answering(row: ConversationRow, sends: boolean, origin: Origin | null, t: Strings): { canReply: boolean; note?: string } {
+  if (isSession(row)) {
+    const app = origin?.app;
+    if (sends && origin?.reply) return { canReply: true, note: app ? t.toApp(app) : t.toSession };
+    return { canReply: false, note: origin ? (app ? t.answerInApp(app) : t.answerThere) : '' };
+  }
+  if (!sends) return { canReply: false, note: t.readOnly };
+  return { canReply: true, note: row.source === 'mattermost' && row.channel ? t.toThread(row.title, row.channel) : undefined };
+}
 
 export interface Last {
   text: string;
@@ -13,10 +54,11 @@ export interface Last {
   undo?: () => Promise<void>;
   retry?: () => Promise<void>;
   /** A reply the status line follows through the outbox. */
-  send?: { conversationId: string; messageId: string; title: string };
+  send?: { accountId: string; conversationId: string; messageId: string; title: string };
 }
 
-export function useTriage() {
+export function useTriage(sources: SourceLine[] | undefined) {
+  const canReply = (accountId: string) => sources?.find((s) => s.accountId === accountId)?.canReply === true;
   const { api, t, now, when } = useApp();
   const [last, setLast] = useState<Last | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
@@ -62,8 +104,19 @@ export function useTriage() {
       const m = await api.reply(row.id, text);
       return {
         text: t.sendState(m.outbox ?? 'queued', row.title),
-        send: { conversationId: row.id, messageId: m.id, title: row.title },
+        send: { accountId: row.accountId, conversationId: row.id, messageId: m.id, title: row.title },
       };
+    });
+
+  const openApp = (row: ConversationRow, app: string) =>
+    run(row.id, async () => {
+      try {
+        await api.openOrigin?.(row.id);
+      } catch (err) {
+        if (err !== 'missing_app') throw err;
+        return { text: t.noApp(app) };
+      }
+      return { text: t.openedApp(app) };
     });
 
   // Allow and reject weigh the same and have no shortcut: approving a command is never the easy way out.
@@ -102,5 +155,6 @@ export function useTriage() {
     };
   }, [api, send, t]);
 
-  return { last, setLast, busy, run, done, snooze, reply, answer };
+  const visibleLast = last?.send && !canReply(last.send.accountId) ? { ...last, retry: undefined } : last;
+  return { last: visibleLast, setLast, busy, run, done, snooze, reply, answer, openApp, canReply };
 }

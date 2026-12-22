@@ -25,6 +25,7 @@
 //! 8. Every send and every approval comes from an action of the person and
 //!    is logged.
 
+mod clean;
 mod clock;
 mod connector;
 mod error;

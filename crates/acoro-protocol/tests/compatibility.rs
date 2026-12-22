@@ -78,6 +78,7 @@ fn missing_capabilities_default_to_nothing() {
     }))
     .unwrap();
     assert_eq!(result.capabilities, Capabilities::default());
+    assert!(!result.capabilities.send_messages);
     assert_eq!(result.capabilities.send_dedupe, DedupeMode::None);
 }
 

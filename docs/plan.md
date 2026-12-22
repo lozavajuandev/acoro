@@ -1,4 +1,6 @@
-# Acoro: plan completo
+# Sielio Inbox · Plan original de Acoro
+
+El [plan de chats](chats.md) recoge el estado actual, las prioridades propuestas y las pruebas de cada integración. La prioridad tras Mattermost es WhatsApp Business para atención a clientes mediante la plataforma oficial de Meta. La decisión D6 y la prueba S2 se refieren únicamente al experimento de WhatsApp personal. Las fases de este documento describen el diseño original.
 
 Versión del 21 de diciembre de 2026. La construcción empezó ese día con la fase 0 y las primeras tareas de la fase 1. Cómo se eligió el nombre está en [NOMBRES.md](nombres.md), y la identidad visual en [DESIGN.md](../DESIGN.md).
 
@@ -109,7 +111,7 @@ No conviene partir de void: su licencia es AGPL, casi todo lo escribió una pers
 | D4 | **SQLite cifrada con SQLCipher**, búsqueda con FTS5 | Un archivo, sin servicios, y búsqueda sin tildes incluida | tantivy: segundo índice que mantener; queda como reemplazo si FTS5 no alcanza |
 | D5 | **Secretos en el Llavero** del sistema | Ni la base ni los archivos de configuración guardan claves | Archivo cifrado propio |
 | D6 | **WhatsApp con whatsapp-rust**, en otro proceso y otro repo, apagado de fábrica | Si falla o hay que retirarlo, el resto sigue | Compilarlo dentro de la app. El puente con Beeper: exige tener su app instalada, y su conexión con WhatsApp tampoco es oficial. Reemplazo previsto: whatsmeow, en Go |
-| D7 | **Agentes por ACP** y modelos por API | ACP ya lo hablan 46 agentes registrados y cubre sesiones, historial y permisos | Integrar cada agente por separado, o leer sus archivos internos |
+| D7 | **Agentes por ACP** y modelos por API | ACP ya lo hablan 46 agentes registrados y cubre sesiones, historial y permisos | Integrar cada agente por separado, o leer sus archivos internos. **Cambio del 22 de diciembre de 2026, decidido por el dueño:** para ver las sesiones que ya existen se leen directamente las de Codex, con su servidor oficial, y las de Claude Code, con su comando oficial y sus archivos locales. Leer nunca escribe en la sesión. **Cambio del mismo día, pedido por el dueño:** la persona también les responde desde Inbox. El mensaje lo entrega el programa dueño de la sesión: T3 Code, Claude Code o Codex. Inbox no escribe en sus archivos |
 | D8 | **Correo por IMAP y SMTP**, con OAuth o clave de aplicación | Un conector sirve para casi cualquier proveedor. La API de Gmail no evita la verificación de Google | API de Gmail primero. JMAP: después, si alguien lo pide |
 | D9 | **Cliente propio de Mattermost** sobre REST v4 y WebSocket | La librería disponible se usa poco y no se actualiza desde 2025; hacen falta pocas llamadas | `mattermost_api` |
 | D10 | **IA apagada de fábrica**, con permiso por cuenta | Leer mensajes ajenos con un modelo es una decisión de cada persona | IA encendida por defecto |
@@ -129,6 +131,7 @@ No conviene partir de void: su licencia es AGPL, casi todo lo escribió una pers
 |---|---|---|---|
 | Mattermost | API oficial | 1 | Bajo. Un administrador debe habilitar los tokens o crear la app OAuth |
 | Gmail, Workspace y cualquier IMAP | IMAP y SMTP | 2 | Medio. Google debe verificar la app pública |
+| Sesiones ya abiertas de Claude Code y Codex, en este equipo y en otros por SSH | `codex app-server`, `claude agents` y los archivos locales de Claude Code para leer. Para responder, los comandos de T3 Code, Claude Code y Codex | 1 | Medio. El formato de los archivos de Claude Code es interno y puede cambiar |
 | Claude Code, Codex, Gemini CLI, Goose, OpenCode y otros agentes | ACP | 3 | Medio. El protocolo y sus adaptadores cambian rápido |
 | OpenAI, Anthropic, xAI, OpenRouter, Ollama, LM Studio y otros modelos | Clave de API, modelo local o suscripción, donde el proveedor lo permite | 3 | Bajo con clave o modelo local. Medio con suscripción: las reglas cambiaron varias veces en 2026 |
 | WhatsApp | Dispositivo vinculado, no oficial | 4 | **Alto.** La cuenta puede quedar restringida o cerrada |
@@ -144,7 +147,7 @@ No conviene partir de void: su licencia es AGPL, casi todo lo escribió una pers
 ### Mattermost
 
 - Entra con un token personal o con una app OAuth con PKCE. Las dos dependen de un administrador: de fábrica, solo los administradores crean tokens.
-- Al reconectar pide por REST lo que cambió desde la última marca. No confía solo en el WebSocket.
+- Al reconectar pide por REST lo que cambió desde la última marca. No confía solo en el WebSocket. **Estado al 22 de diciembre de 2026:** se pone al día por REST cada 10 segundos, con una marca por canal. El WebSocket sigue pendiente, porque al abrirlo el servidor muestra a la persona en línea.
 - Lee las preferencias de notificación del servidor para no empezar de cero.
 
 ### Correo
@@ -166,14 +169,14 @@ Hay cuatro formas de entrar:
 
 1. **Sesiones de agentes.** ACP (Agent Client Protocol) es un estándar para que una app converse con agentes de código. La app lista las sesiones, abre el historial, manda turnos y responde permisos. El agente puede correr en otra máquina por SSH.
 2. **Chat directo con un modelo.** Sirve cualquier API compatible con OpenAI: agregar un proveedor es poner dirección, clave y modelo, sin código. Para Anthropic se usa su SDK oficial de Rust, que está en beta. El historial queda en la base local.
-3. **Avisos de sesiones abiertas en otra parte.** `acoro notify` recibe avisos de cualquier script. Con los hooks de Claude Code, la bandeja muestra cuándo una sesión de la terminal terminó o espera permiso, y puede contestar ese permiso. Si nadie contesta en 600 segundos, la pregunta sigue su curso normal en la terminal.
+3. **Avisos de sesiones abiertas en otra parte.** `acoro notify` recibe avisos de cualquier script. Con los hooks de Claude Code, la bandeja muestra cuándo una sesión de la terminal terminó o espera permiso, y puede contestar ese permiso. Si nadie contesta en 600 segundos, la pregunta sigue su curso normal en la terminal. Las sesiones de Claude Code y Codex ya se leen directamente, sin instalar hooks y sin importar en qué app se abrieron (D7). Se responden desde Inbox si su programa lo permite, o en esa app. Los permisos se siguen contestando en la app.
 4. **Agentes en la nube.** Los servicios que exponen sesiones y aprobaciones por API, como Claude Managed Agents, caben en el mismo modelo. Van después de la 1.0.
 
 Reglas:
 
 - La app nunca copia ni guarda la sesión de Claude, ChatGPT u otros servicios. Lanza el programa que la persona ya instaló, con su propia sesión, o usa su clave de API. También usa un inicio de sesión que el proveedor ofrezca a otras apps, como Sign in with ChatGPT. Anthropic prohíbe que un tercero ofrezca el inicio de sesión de claude.ai o guarde esos tokens.
 - **Por aclarar con Anthropic antes de publicar la fase 3.** El adaptador ACP de Claude Code usa su Agent SDK. Las condiciones piden clave de API a quien construye productos con ese SDK, y también permiten que cada persona entre con su suscripción al Claude Code sin modificar. Mientras se confirma, la vía segura es la clave de API. El cobro también cambió varias veces en 2026. Al 30 de octubre, el Agent SDK y `claude -p` con la sesión del plan usan el cupo del plan.
-- Una sesión abierta en una terminal se muestra en solo lectura, para que dos procesos no escriban a la vez.
+- Una sesión abierta en una terminal se muestra en solo lectura, para que dos procesos no escriban a la vez. Solo se le puede responder si su propio programa recibe el mensaje y lo pone en la cola.
 - Instalar un hook cambia la configuración del agente. Se muestra el cambio exacto y se pide permiso antes.
 
 ### WhatsApp
@@ -328,7 +331,7 @@ Reglas del contrato:
 3. Nada sale a la red sin estar antes en la cola de salida.
 4. Un envío incierto se comprueba en la fuente antes de ofrecer un reintento.
 5. *Hecho* y *Posponer* funcionan sin conexión. El efecto en la fuente va por la cola.
-6. Un mensaje nuevo reabre la conversación, salvo que esté silenciada.
+6. Un mensaje nuevo reabre la conversación, salvo que esté silenciada. El final del turno de un agente cuenta igual; lo que escribe mientras trabaja no la reabre. Responderle a un agente no cierra la sesión: el turno pasa a él. Una respuesta que falla deja la lámpara encendida.
 7. Nada se marca como leído en la fuente sin una acción de la persona: abrirlo o darlo por hecho.
 8. Todo envío y toda aprobación nace de una acción de la persona y queda en el registro.
 

@@ -405,7 +405,7 @@ Each group is a recessed, labeled strip, like the label above a row of line keys
 - **Window list:** the time is pinned to the top right, and the name, channel and preview stack.
 
 ### Reply field and actions
-The reply field has a plate fill, a 1px line border and 5px corners. It is at least 36px tall and grows with its content. The placeholder is muted and names the person ("Responder a Laura Méndez"). The actions below it are Enviar ⌘↩ (ink), Hecho E and Posponer S.
+The reply field has a plate fill, a 1px line border and 5px corners. It is at least 36px tall and grows with its content. The placeholder is muted and names the person ("Responder a Laura Méndez"). When the answer lands in a thread or goes through another program, a muted line under the field says so before it leaves. The actions below it are Enviar ⌘↩ (ink), Hecho E and Posponer S.
 
 ### Approval block
 The approval block shows the agent's full command in a bordered monospace plate. The command wraps and is never truncated. The folder sits below it in meta ("En ~/proyectos/tienda-web"). Below that come two keys of equal weight, Permitir una vez and Rechazar. After an answer, the keys become an inline state with a check or cross icon, the words and the time.
@@ -418,7 +418,7 @@ The status footer is the panel's last line, a live status region on the console 
 
 ### Window
 - **Toolbar:** sits on the console body and holds three 12px gray window dots and a search field up to 360px wide. The field is 28px tall, with a ⌘K keycap and the placeholder "Buscar en todo, con o sin tildes".
-- **Sidebar:** the console body, with Bandeja, Pospuestas and Hechas (stroke icons), then the label "Fuentes", then one line per source with its lamp. Counts are muted and tabular. The active line is pressed, in ink at 600. During rest hours a muted moon line sits at the bottom.
+- **Sidebar:** the console body, with Bandeja, Pospuestas and Hechas (stroke icons), then the label "Fuentes", then one line per source with its lamp. Agents have one line each, under their own name (Codex, Claude Code), never under the app that runs them. That line lists the agent's threads: the thread is the name and its project the second line. Counts are muted and tabular. The active line is pressed, in ink at 600. During rest hours a muted moon line sits at the bottom.
 - **Conversation:** the serif title, then the meta line (source and person), then "Por qué está aquí: …" above a rule. Messages follow with the author at 600 and a tabular time, then attachments as bordered chips, then the reply or approval at the bottom.
 
 ### Menu bar mark

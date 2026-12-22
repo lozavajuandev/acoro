@@ -9,7 +9,7 @@ import { Window } from '../views/Window';
 import { Panel } from '../views/Panel';
 
 const clock = () => new Date(2026, 11, 18, 15, 24);
-function session(provider?: Provider) {
+function session(provider?: Provider, canReply = false) {
   const base = createMockApi(clock);
   const accountId = 'live-' + provider;
   const manageSource = vi.fn(async (_req: SourceRequest) => {});
@@ -21,7 +21,7 @@ function session(provider?: Provider) {
       const s = await base.snapshot();
       return {
         ...s,
-        sources: provider ? [{ ...s.sources[0], accountId }] : [],
+        sources: provider ? [{ ...s.sources[0], accountId, canReply }] : [],
         groups: s.groups.map((g) => ({ ...g, rows: provider ? g.rows.map((r) => ({ ...r, accountId })) : [] })),
       };
     },
@@ -96,7 +96,7 @@ test('only submission sends a credential, which is cleared even on error', async
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-test.each(['slack', 'gmail', 'googlechat', 'teams'] as const)(
+test.each(['slack', 'gmail', 'googlechat', 'teams', 'mattermost', 'agents'] as const)(
   '%s is read only, refresh is explicit and disconnect needs confirmation',
   async (provider) => {
     const { api, user, manageSource } = session(provider);
@@ -105,13 +105,20 @@ test.each(['slack', 'gmail', 'googlechat', 'teams'] as const)(
         <Window />
       </AppProvider>,
     );
-    await screen.findByText(/Read only/);
+    await screen.findByText(provider === 'agents' ? /You only read the session here/ : /Read only/);
     expect(document.querySelector('textarea')).toBeNull();
     const open = async () => {
       await user.click(screen.getByRole('button', { name: 'Connections' }));
       await user.click(
         screen.getByRole('button', {
-          name: { slack: /^Slack/, gmail: /^Gmail/, googlechat: /^Google Chat/, teams: /^Teams/ }[provider],
+          name: {
+            slack: /^Slack/,
+            gmail: /^Gmail/,
+            googlechat: /^Google Chat/,
+            teams: /^Teams/,
+            mattermost: /^Mattermost/,
+            agents: /^Claude Code · Codex/,
+          }[provider],
         }),
       );
     };
@@ -184,4 +191,140 @@ test('Google registration import ignores endpoints and rejects web credentials',
     clientId: 'sample.apps.googleusercontent.com',
     secret: 'fictional',
   });
+});
+
+test('the native window defaults to local agents and hides API key entry', async () => {
+  const { api, manageSource, user } = session();
+  api.agentClients = vi.fn(async () => ({ codex: true, claude: true, folders: true }));
+  render(
+    <AppProvider api={api} clock={clock} lang="es">
+      <Window />
+    </AppProvider>,
+  );
+  await user.click(await screen.findByRole('button', { name: 'Conectar fuente' }));
+  expect(screen.queryByLabelText('Clave de API')).toBeNull();
+  await user.click(screen.getByRole('button', { name: /Abrir hilos/ }));
+  await screen.findByText('ChatGPT');
+  expect(screen.getAllByRole('button', { name: 'Nuevo hilo' })).toHaveLength(2);
+  expect(screen.getAllByRole('button', { name: 'Retomar' })).toHaveLength(2);
+  expect(manageSource).not.toHaveBeenCalled();
+});
+
+test('Mattermost sends the chosen server only on explicit authorization', async () => {
+  const { api, manageSource, user } = session();
+  render(
+    <AppProvider api={api} clock={clock} lang="es">
+      <Window />
+    </AppProvider>,
+  );
+  await user.click(await screen.findByRole('button', { name: 'Conectar fuente' }));
+  await user.click(screen.getByRole('button', { name: 'Mattermost' }));
+  await user.type(screen.getByLabelText('Servidor de Mattermost'), 'https://chat.example.invalid');
+  expect(manageSource).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Continuar con Mattermost' }));
+  expect(manageSource).toHaveBeenCalledWith({
+    provider: 'mattermost',
+    action: 'oauth',
+    clientId: '',
+    target: 'https://chat.example.invalid',
+  });
+});
+
+test('a registered Slack client lists channels after OAuth without a channel ID', async () => {
+  const { api, manageSource, user } = session();
+  api.oauthClients = async () => ({ slack: 'sample-id' });
+  let offer: (rooms: [string, string][]) => void = () => {};
+  api.onRooms = (cb) => {
+    offer = cb;
+    return () => {};
+  };
+  let finish: () => void = () => {};
+  manageSource
+    .mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+          offer([['C123456', 'sample']]);
+        }),
+    )
+    .mockImplementationOnce(async () => finish());
+  render(
+    <AppProvider api={api} clock={clock} lang="en">
+      <Window />
+    </AppProvider>,
+  );
+  await user.click(await screen.findByRole('button', { name: 'Connect a source' }));
+  await user.click(screen.getByRole('button', { name: 'Slack' }));
+  await screen.findByDisplayValue('sample-id');
+  await user.click(screen.getByRole('button', { name: 'Continue with Slack' }));
+  await user.click(await screen.findByRole('button', { name: 'Add channel' }));
+  expect(manageSource).toHaveBeenLastCalledWith({ provider: 'slack', action: 'select', target: 'C123456' });
+});
+
+test('reply controls follow the grant even when the account ID stays the same', async () => {
+  const { api } = session('mattermost', true);
+  render(
+    <AppProvider api={api} clock={clock} lang="en">
+      <Window />
+    </AppProvider>,
+  );
+  expect(await screen.findByRole('textbox', { name: /Reply/ })).toBeTruthy();
+  expect(screen.queryByText(/Read only/)).toBeNull();
+});
+
+test('the menu panel also hides the composer for read-only connections', async () => {
+  const { api } = session('mattermost');
+  render(
+    <AppProvider api={api} clock={clock} lang="en">
+      <Panel />
+    </AppProvider>,
+  );
+  await screen.findByText(/Read only/);
+  expect(document.querySelector('textarea')).toBeNull();
+});
+
+test('an expired account signs in again without disconnecting', async () => {
+  const { api, user, manageSource } = session('mattermost');
+  const snapshot = api.snapshot;
+  api.snapshot = async () => {
+    const s = await snapshot();
+    return { ...s, sources: s.sources.map((x) => ({ ...x, status: 'needsReauth' as const })) };
+  };
+  render(
+    <AppProvider api={api} clock={clock} lang="es">
+      <Window />
+    </AppProvider>,
+  );
+  await user.click(await screen.findByRole('button', { name: 'Conexiones' }));
+  await user.click(screen.getByRole('button', { name: /^Mattermost/ }));
+  await user.click(screen.getByRole('button', { name: 'Volver a autorizar' }));
+  await user.type(screen.getByLabelText('Servidor de Mattermost'), 'https://chat.example.org');
+  manageSource.mockRejectedValueOnce('other_account');
+  await user.click(screen.getByRole('button', { name: 'Continuar con Mattermost' }));
+  expect(manageSource).toHaveBeenCalledWith(expect.objectContaining({ action: 'oauth', target: 'https://chat.example.org' }));
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', expect.stringContaining('otra cuenta'));
+  expect(manageSource).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'disconnect' }));
+});
+
+test('hostile text from a source is shown, never run', async () => {
+  const { api } = session('mattermost');
+  const text = '<img src=x onerror="window.pwned=1"><a href="javascript:window.pwned=1">x</a>';
+  const snapshot = api.snapshot;
+  api.snapshot = async () => {
+    const s = await snapshot();
+    return { ...s, groups: s.groups.map((g) => ({ ...g, rows: g.rows.map((r) => ({ ...r, title: text, preview: text })) })) };
+  };
+  const conversation = api.conversation;
+  api.conversation = async (id) => {
+    const d = await conversation(id);
+    return { ...d, topic: text, messages: d.messages.map((m) => ({ ...m, author: text, text })) };
+  };
+  render(
+    <AppProvider api={api} clock={clock} lang="es">
+      <Window />
+    </AppProvider>,
+  );
+  expect((await screen.findAllByText(text)).length).toBeGreaterThan(1);
+  expect(document.querySelector('img[src="x"], a[href^="javascript"]')).toBeNull();
+  expect('pwned' in window).toBe(false);
 });

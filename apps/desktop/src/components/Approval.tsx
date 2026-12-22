@@ -3,6 +3,7 @@
 // answers of equal weight. There is no shortcut and no "always".
 
 import { useApp } from '../lib/app';
+import { reveal } from '../lib/reveal';
 import { clock } from '../lib/time';
 import type { ApprovalStatus, ConversationRow, Decision } from '../lib/types';
 import { Icon, type IconName } from './Icons';
@@ -27,8 +28,8 @@ export function Approval({ row, busy, onAnswer }: Props) {
   const answered = asked.answeredAt ? new Date(asked.answeredAt) : null;
   return (
     <div>
-      <pre className="cmd">{asked.command}</pre>
-      <p className="meta where">{t.inFolder(asked.cwd)}</p>
+      <pre className="cmd">{reveal(asked.command)}</pre>
+      <p className="meta where">{t.inFolder(reveal(asked.cwd))}</p>
       <div className="acts">
         {asked.status === 'pending' ? (
           <>

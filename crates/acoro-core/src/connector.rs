@@ -37,9 +37,8 @@ fn unsupported<T: Send + 'static>(method: &'static str) -> BoxFuture<'static, Rp
 /// A connector that runs inside the app and speaks the protocol types.
 ///
 /// Every method is a request of section 7 of the plan, from the core to the
-/// connector. Only `initialize`, `sync/start` and `message/send` are
-/// required; the rest answer "not supported" unless the connector declares
-/// the capability and implements them.
+/// connector. Only `initialize` and `sync/start` are required. For other
+/// methods the connector declares a capability and implements the call.
 pub trait Connector: Send + Sync {
     /// `initialize`: agree on the version and declare capabilities.
     fn initialize(&self, params: InitializeParams) -> BoxFuture<'_, RpcResult<InitializeResult>>;
@@ -53,7 +52,9 @@ pub trait Connector: Send + Sync {
     ) -> BoxFuture<'_, RpcResult<Empty>>;
 
     /// `message/send`.
-    fn send(&self, params: MessageSendParams) -> BoxFuture<'_, RpcResult<MessageSendResult>>;
+    fn send(&self, _params: MessageSendParams) -> BoxFuture<'_, RpcResult<MessageSendResult>> {
+        unsupported(methods::MESSAGE_SEND)
+    }
 
     /// `message/lookup`: did an uncertain send arrive? For `sendDedupe: lookup`.
     fn lookup(&self, params: MessageLookupParams) -> BoxFuture<'_, RpcResult<MessageLookupResult>> {

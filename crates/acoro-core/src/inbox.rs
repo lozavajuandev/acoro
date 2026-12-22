@@ -378,12 +378,20 @@ fn parse_id(id: &str, what: &str) -> Result<i64> {
     id.trim().parse::<i64>().map_err(|_| not_found(what, id))
 }
 
-fn capabilities(account: &AccountRecord) -> Capabilities {
+pub(crate) fn capabilities(account: &AccountRecord) -> Capabilities {
     account
         .capabilities
         .as_deref()
         .and_then(|json| serde_json::from_str(json).ok())
         .unwrap_or_default()
+}
+
+fn require_send(account: &AccountRecord) -> Result<Capabilities> {
+    let caps = capabilities(account);
+    if !caps.send_messages {
+        return Err(CoreError::Invalid("read_only".into()));
+    }
+    Ok(caps)
 }
 
 fn account_of(w: &Reader<'_>, account_key: i64) -> Result<AccountRecord> {
@@ -533,12 +541,15 @@ fn queue_archive(
 }
 
 fn message_view(r: &Reader<'_>, message: MessageRecord) -> Result<MessageView> {
-    let outbox = if message.from_me && message.client_id.is_some() {
+    let item = if message.from_me && message.client_id.is_some() {
         r.outbox_for_message(message.id)?
-            .map(|item| triage::outbox_state(item.state))
     } else {
         None
     };
+    let outbox = item.as_ref().map(|item| triage::outbox_state(item.state));
+    let trouble = item
+        .filter(|item| item.state != OutboxStatus::Sent)
+        .and_then(|item| item.last_error);
     let attachments = r
         .attachments(message.id)?
         .into_iter()
@@ -556,6 +567,7 @@ fn message_view(r: &Reader<'_>, message: MessageRecord) -> Result<MessageView> {
         sent_at: rfc3339(message.sent_at),
         text: message.body,
         outbox,
+        trouble,
         attachments,
     })
 }
@@ -903,6 +915,20 @@ impl Inbox {
         Ok(detail)
     }
 
+    /// Where a conversation comes from: its account and its id at the source.
+    /// It marks nothing read.
+    pub async fn origin(&self, id: &str) -> Result<(String, String)> {
+        let conversation_id = parse_id(id, "conversation")?;
+        self.shared
+            .read(move |r| {
+                let facts = r
+                    .conversation_facts(conversation_id)?
+                    .ok_or_else(|| not_found("conversation", conversation_id))?;
+                Ok((facts.account_id, facts.conversation.remote_id))
+            })
+            .await
+    }
+
     /// One message, without opening its conversation: it marks nothing
     /// read. Useful to follow a reply through the outbox.
     pub async fn message(&self, id: &str) -> Result<MessageView> {
@@ -938,6 +964,7 @@ impl Inbox {
                     .ok_or_else(|| not_found("conversation", conversation_id))?;
                 let conversation = &facts.conversation;
                 let account = account_of(w, conversation.account_key)?;
+                require_send(&account)?;
                 let me = w.me(account.key)?;
                 let author_name = me
                     .as_ref()
@@ -1009,6 +1036,7 @@ impl Inbox {
                     sent_at: rfc3339(now),
                     text,
                     outbox: Some(OutboxState::Queued),
+                    trouble: None,
                     attachments: Vec::new(),
                 };
                 Ok((view, account.key))
@@ -1257,11 +1285,10 @@ impl Inbox {
                     .outbox_for_message(id)?
                     .ok_or_else(|| not_found("message sent from the app", id))?;
                 let account = account_of(w, item.account_key)?;
+                let caps = require_send(&account)?;
                 let requeue = match item.state {
                     OutboxStatus::Failed => true,
-                    OutboxStatus::Unconfirmed => {
-                        capabilities(&account).send_dedupe == DedupeMode::None
-                    }
+                    OutboxStatus::Unconfirmed => caps.send_dedupe == DedupeMode::None,
                     _ => false,
                 };
                 if requeue {
@@ -1330,6 +1357,7 @@ impl Inbox {
                     if facts.triage.state != TriageStatus::Open
                         || facts.pending_approval.is_some()
                         || !waiting
+                        || triage::is_over(&facts)
                         || triage::place(&facts, &rules).group == GroupKind::Rest
                     {
                         continue;

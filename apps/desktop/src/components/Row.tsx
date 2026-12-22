@@ -18,20 +18,38 @@ interface RowProps {
   expanded?: boolean;
   /** In the window: the conversation shown on the right. */
   current?: boolean;
+  /** Among the threads of one agent: the thread names the line, and its project says where. */
+  byThread?: boolean;
   onSelect: () => void;
 }
 
-export function Row({ row, expanded, current, onSelect }: RowProps) {
+/** The connector writes "thread · project". */
+function threadOf(row: ConversationRow): [string, string | null] {
+  if (!row.channel) return [row.title, null];
+  const cut = row.channel.lastIndexOf(' · ');
+  return cut < 1 ? [row.channel, null] : [row.channel.slice(0, cut), row.channel.slice(cut + 3)];
+}
+
+export function Row({ row, expanded, current, byThread, onSelect }: RowProps) {
   const { t, now } = useApp();
-  // While a reply is on its way, the time says where it is.
+  // While a reply is on its way, the time says where it is. While an agent works, it says so.
   const outbox = row.outbox && row.outbox !== 'sent' ? row.outbox : null;
+  const says = outbox ? t.outbox(outbox) : row.agentState === 'working' ? t.working : null;
+  const [name, where] = byThread ? threadOf(row) : [row.title, row.channel];
   return (
-    <button type="button" className="row" data-id={row.id} aria-expanded={expanded} aria-current={current} onClick={onSelect}>
+    <button
+      type="button"
+      className={says ? 'row says' : 'row'}
+      data-id={row.id}
+      aria-expanded={expanded}
+      aria-current={current}
+      onClick={onSelect}
+    >
       <Lamp lamp={row.lamp} />
       <span className="txt">
         <span className="who">
           <b>
-            {row.title}
+            {name}
             {row.isNew && <span className="tag">{t.newTag}</span>}
           </b>
           <i>
@@ -39,10 +57,10 @@ export function Row({ row, expanded, current, onSelect }: RowProps) {
               <Icon name={sourceIcon(row.source)} size={12} />
             </span>
             {/* A direct chat has no channel: the source names the line. */}
-            {row.channel ? (
+            {where ? (
               <>
                 <span className="sr">{t.source(row.source)}: </span>
-                {row.channel}
+                {where}
               </>
             ) : (
               t.source(row.source)
@@ -54,7 +72,7 @@ export function Row({ row, expanded, current, onSelect }: RowProps) {
           {row.preview}
         </span>
       </span>
-      <span className="time">{outbox ? t.outbox(outbox) : ago(row.lastAt, now, t)}</span>
+      <span className="time">{says ?? ago(row.lastAt, now, t)}</span>
     </button>
   );
 }

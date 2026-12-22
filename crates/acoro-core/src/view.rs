@@ -5,6 +5,7 @@
 //! Every type serializes with camelCase field names and camelCase enum
 //! values. Times are RFC 3339 strings in UTC.
 
+use acoro_protocol::AgentState;
 use serde::{Deserialize, Serialize};
 
 /// Moment of the day, from the working hours in the settings.
@@ -265,6 +266,8 @@ pub struct SourceLine {
     pub source: SourceKind,
     /// Name shown to the person.
     pub name: String,
+    /// The account has explicitly enabled outgoing replies.
+    pub can_reply: bool,
     /// Connection state.
     pub status: ConnectionStatus,
     /// Open conversations in *Te necesitan* and *Agentes*.
@@ -301,6 +304,8 @@ pub struct ConversationRow {
     pub snoozed_until: Option<String>,
     /// Why it is in its group.
     pub reason: Reason,
+    /// Agent sessions: whether the agent works or waits for the person.
+    pub agent_state: Option<AgentState>,
     /// Someone new wrote only to the person.
     pub is_new: bool,
     /// Messages from others not read yet.
@@ -349,6 +354,9 @@ pub struct MessageView {
     pub text: String,
     /// For a message sent from the app, where it is in the outbox.
     pub outbox: Option<OutboxState>,
+    /// Why it did not leave, or may not have, in the words of the connector.
+    /// The views only show the ones they know.
+    pub trouble: Option<String>,
     /// Attached files.
     pub attachments: Vec<AttachmentView>,
 }

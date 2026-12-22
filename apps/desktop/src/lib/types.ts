@@ -22,6 +22,7 @@ export type Reason =
   | 'newPerson'
   | 'rule';
 export type Decision = 'once' | 'reject';
+export type AgentState = 'waiting' | 'ended' | 'working';
 
 export interface Snapshot {
   generatedAt: string;
@@ -43,6 +44,7 @@ export interface Group {
 }
 
 export interface SourceLine {
+  canReply: boolean;
   accountId: string;
   source: SourceKind;
   name: string;
@@ -66,6 +68,8 @@ export interface ConversationRow {
   state: TriageState;
   snoozedUntil: string | null;
   reason: Reason;
+  /** Agent sessions: whether the agent works or waits for the person. */
+  agentState: AgentState | null;
   isNew: boolean;
   unread: number;
   approval: ApprovalView | null;
@@ -91,6 +95,8 @@ export interface MessageView {
   sentAt: string;
   text: string;
   outbox: OutboxState | null;
+  /** Why it did not leave, or may not have, in a word of the connector. */
+  trouble?: string | null;
 }
 
 export interface ConversationDetail {

@@ -18,9 +18,10 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
+use acoro_protocol::AgentState;
 use acoro_store::{
-    AccountRecord, ApprovalRecord, ConversationFacts, IdentityRecord, RuleMatch, RuleRecord,
-    RuleTarget, TriageStatus,
+    AccountRecord, ApprovalRecord, ConversationFacts, IdentityRecord, OutboxStatus, RuleMatch,
+    RuleRecord, RuleTarget, TriageStatus,
 };
 
 use crate::time::rfc3339;
@@ -79,9 +80,13 @@ pub(crate) fn place(facts: &ConversationFacts, rules: &[RuleRecord]) -> Placemen
     placement
 }
 
-/// The newest message is someone else's: it waits for an answer.
+/// The newest message is someone else's, or an answer that did not leave: it waits for one.
 fn awaiting_me(facts: &ConversationFacts) -> bool {
-    facts.last.as_ref().is_some_and(|message| !message.from_me)
+    let failed = facts.outbox == Some(OutboxStatus::Failed);
+    facts
+        .last
+        .as_ref()
+        .is_some_and(|message| !message.from_me || (failed && message.remote_id.is_none()))
 }
 
 /// Not a contact and never written to.
@@ -238,6 +243,22 @@ fn triage_state(state: TriageStatus) -> TriageState {
     }
 }
 
+fn agent_state(state: &str) -> AgentState {
+    match state {
+        "waiting" => AgentState::Waiting,
+        "ended" => AgentState::Ended,
+        _ => AgentState::Working,
+    }
+}
+
+/// An agent session nobody waits for. It stays under its agent, out of the inbox and of the close
+/// of the day.
+pub(crate) fn is_over(facts: &ConversationFacts) -> bool {
+    facts.conversation.kind == "agentSession"
+        && facts.conversation.agent_state.as_deref() == Some("ended")
+        && facts.pending_approval.is_none()
+}
+
 /// Last part of a folder path, such as `tienda-web` for `~/proyectos/tienda-web`.
 fn folder_name(folder: &str) -> String {
     folder
@@ -354,6 +375,7 @@ pub(crate) fn row(facts: &ConversationFacts, placement: &Placement) -> (Conversa
             _ => None,
         },
         reason: placement.reason,
+        agent_state: conversation.agent_state.as_deref().map(agent_state),
         is_new: placement.is_new,
         unread: facts.unread,
         approval: approval.map(approval_view),
@@ -456,6 +478,7 @@ pub(crate) fn snapshot(input: SnapshotInput) -> Snapshot {
                 account_id: account.id.clone(),
                 source: SourceKind::parse(&account.source),
                 name: account.name.clone(),
+                can_reply: crate::inbox::capabilities(account).send_messages,
                 status: input
                     .statuses
                     .get(&account.id)
@@ -621,6 +644,13 @@ mod tests {
             placed(&direct),
             (GroupKind::NeedsYou, Reason::DirectMessage, false)
         );
+
+        // The answer did not leave: they still wait.
+        direct.last.as_mut().unwrap().remote_id = None;
+        direct.outbox = Some(OutboxStatus::Queued);
+        assert!(!placed(&direct).2);
+        direct.outbox = Some(OutboxStatus::Failed);
+        assert!(placed(&direct).2);
     }
 
     #[test]
@@ -656,6 +686,8 @@ mod tests {
             placed(&session),
             (GroupKind::Agents, Reason::AgentWaiting, true)
         );
+        session.conversation.agent_state = Some("ended".into());
+        assert!(!placed(&session).2 && is_over(&session));
         session.pending_approval = Some(ApprovalRecord {
             id: 1,
             account_key: 1,

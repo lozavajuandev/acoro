@@ -4,7 +4,7 @@
 
 Sielio Inbox reúne tu correo, los hilos de tu equipo y las conversaciones con agentes de IA en una sola bandeja. La demo usa una consola de ejemplo, donde cada fuente es una línea y una lámpara encendida quiere decir que alguien te espera. Respondes en la misma fila, das por hecho, pospones y apruebas el comando de un agente después de leerlo completo. Cualquiera puede agregar una fuente escribiendo un conector.
 
-**En desarrollo.** La app nativa guarda el historial en SQLite cifrada con SQLCipher y las credenciales en el llavero del sistema. En Conexiones puedes autorizar Gmail, Google Chat, Slack y Teams por OAuth o añadir claves de API de OpenAI y Claude. La lectura de mensajes es manual. La demo web usa datos ficticios. Consulta la [guía de registro y conexiones](docs/integraciones.md) y el [plan](docs/plan.md).
+**En desarrollo.** La app nativa guarda el historial en SQLite cifrada con SQLCipher y las credenciales en el llavero del sistema. En Hilos de agentes puedes iniciar o retomar sesiones de Codex y Claude Code si están instalados. Cada cliente gestiona su cuenta e historial. Allí también ves las sesiones que ya tienes en Claude Code y Codex, en este equipo y en otros por SSH, y puedes responderles. Los mensajes de Mattermost también se responden desde Inbox. Conexiones admite Gmail, Google Chat, Mattermost, Slack y Teams por OAuth y ofrece chats opcionales por API. Algunos servicios requieren registrar la app. Mattermost y las sesiones de agentes se actualizan solos; las demás fuentes, al pulsar Actualizar. La demo web usa datos ficticios. Consulta la [guía de registro y conexiones](docs/integraciones.md) y el [plan](docs/plan.md).
 
 [dev by Jay Jay](https://juanjoselozano.com) · También desarrollo [Sielio Focus](https://github.com/lozavajuandev/atempo), una app para ver cómo usas tu tiempo en el Mac.
 
@@ -15,7 +15,7 @@ Sielio Inbox reúne tu correo, los hilos de tu equipo y las conversaciones con a
 | `crates/acoro-protocol` | Tipos del protocolo de conectores y su JSON Schema | Apache-2.0 |
 | `crates/acoro-store` | Base cifrada, migraciones y búsqueda | GPL-3.0-or-later |
 | `crates/acoro-core` | Reglas de la bandeja, cola de salida y aprobaciones | GPL-3.0-or-later |
-| `connectors/live` | OAuth, llavero y conectores de OpenAI, Claude, Slack, Gmail, Google Chat y Teams | GPL-3.0-or-later |
+| `connectors/live` | OAuth, llavero y conectores de OpenAI, Claude, Mattermost, Slack, Gmail, Google Chat y Teams, y sesiones de Claude Code y Codex | GPL-3.0-or-later |
 | `connectors/fake` | Un conector con datos ficticios, para desarrollar y probar | GPL-3.0-or-later |
 | `apps/desktop` | La app de la barra de menú: Tauri con vistas en React | GPL-3.0-or-later |
 | `docs` | El plan, el estudio del nombre y el boceto navegable | GPL-3.0-or-later |

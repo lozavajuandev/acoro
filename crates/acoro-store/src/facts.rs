@@ -59,10 +59,15 @@ impl Reader<'_> {
             None => None,
         };
 
-        let my_last_at: Option<i64> = self.conn.prepare_cached(
-            "SELECT max(sent_at) FROM messages WHERE conversation_id = ?1 AND from_me = 1 AND deleted = 0",
-        )?
-        .query_row([id], |row| row.get(0))?;
+        // An answer that did not leave answered nobody.
+        let my_last_at: Option<i64> = self
+            .conn
+            .prepare_cached(
+                "SELECT max(sent_at) FROM messages WHERE conversation_id = ?1 AND from_me = 1 \
+                 AND deleted = 0 AND NOT (remote_id IS NULL AND EXISTS (SELECT 1 FROM outbox \
+                 WHERE outbox.message_id = messages.id AND outbox.state = 'failed'))",
+            )?
+            .query_row([id], |row| row.get(0))?;
         let unread: u32 = self
             .conn
             .prepare_cached(
