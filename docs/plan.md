@@ -10,7 +10,7 @@ Acoro es una app open source en Rust que vive en la barra de menú del Mac. Junt
 
 ## 1. Resumen
 
-**Cómo funciona.** Un núcleo en Rust guarda los mensajes en una base local cifrada y habla con cada fuente por medio de un conector. Las pantallas son vistas web dentro de Tauri. No hay servidor propio, ni cuenta, ni telemetría.
+**Cómo funciona.** Un núcleo en Rust guarda los mensajes en una base local cifrada y habla con cada fuente por medio de un conector. Las pantallas son vistas web dentro de Tauri. No hay servidor propio para los mensajes ni telemetría. La cuenta de Sielio es opcional y solo guarda un nombre y un correo.
 
 **Qué la diferencia.** Beeper ya une muchas redes de chat, pero su cliente es cerrado y su lista no incluye correo ni Mattermost. Entre los proyectos revisados no apareció una app de escritorio abierta que junte correo, chat del trabajo, WhatsApp y agentes.
 
@@ -117,7 +117,7 @@ No conviene partir de void: su licencia es AGPL, casi todo lo escribió una pers
 | D10 | **IA apagada de fábrica**, con permiso por cuenta | Leer mensajes ajenos con un modelo es una decisión de cada persona | IA encendida por defecto |
 | D11 | **Nada se envía ni se aprueba sin una acción de la persona** | Un error aquí sale con su nombre | Respuestas automáticas |
 | D12 | **GPL-3.0-or-later** para la app y **Apache-2.0** para el protocolo y el SDK | Quien distribuya una versión modificada de la app debe publicar su código. Un conector puede llevar la licencia que su autor quiera | MIT en todo: permite versiones cerradas. AGPL: su diferencia aplica a servicios en red |
-| D13 | **Sin servidor, cuenta ni telemetría** | Menos que proteger y menos costo. También ayuda con la verificación de Google | Sincronización en la nube |
+| D13 | **Sin servidor, cuenta ni telemetría** | Menos que proteger y menos costo. También ayuda con la verificación de Google | Sincronización en la nube. **Cambio del 22 de diciembre de 2026, pedido por el dueño:** Inbox acepta la cuenta única de la suite, la misma de Calendar y Focus. Es opcional y va aparte: el servicio recibe un nombre y un correo, nunca un mensaje, una fuente ni una credencial, y nada lo contacta hasta que alguien entra |
 | D14 | **macOS 14 o superior primero**; CI compila Windows y Linux desde el primer día | El uso diario es en Mac, y así el núcleo no se amarra a Apple | Lanzar los tres a la vez |
 | D15 | **Español e inglés** desde la fase 1 | Agregar idiomas tarde obliga a tocar todas las pantallas | Solo inglés |
 | D16 | **Permiso adicional para tiendas de apps** en la licencia, desde el primer commit | La GPL puede chocar con los términos de la App Store. Nextcloud iOS resolvió lo mismo con una excepción escrita. Después haría falta el permiso de todos los autores | Decidirlo cuando llegue la versión móvil |

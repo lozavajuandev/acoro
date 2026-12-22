@@ -11,7 +11,9 @@ import { Icon } from '../components/Icons';
 import { Reply, type Go } from '../components/Reply';
 import { HitRow, Row } from '../components/Row';
 import { Scene } from '../components/Scene';
+import { Face, Sielio } from '../components/Sielio';
 import { AGENTS, answering, isOver, isSession, useOrigin, useTriage } from '../lib/actions';
+import type { Person } from '../lib/api';
 import { useApp, useDrafts, useSnapshot } from '../lib/app';
 import { command, plainKey, SEARCH_ARIA, SEARCH_KEY, typing, useKeys } from '../lib/keys';
 import { clock, dayLabel, restEnds } from '../lib/time';
@@ -32,6 +34,8 @@ export function Window({ initial = null }: { initial?: string | null }) {
   const desk = useRef<Desk>(null);
   /** The connections dialog is open, on this source when it is one. */
   const [managing, setManaging] = useState<string | null>(null);
+  const [person, setPerson] = useState<Person | null>(null);
+  const [greeting, setGreeting] = useState(false);
   const native = api.manageSource && snapshot?.sources.every((source) => source.accountId.startsWith('live-'));
   const es = lang === 'es';
   const root = useRef<HTMLElement>(null);
@@ -81,6 +85,8 @@ export function Window({ initial = null }: { initial?: string | null }) {
     };
     return { label: t.resumeHere, run };
   };
+
+  useEffect(() => void api.sielio?.('read').then(setPerson, () => {}), [api]);
 
   // Search as the person types, one result per conversation.
   useEffect(() => {
@@ -180,7 +186,7 @@ export function Window({ initial = null }: { initial?: string | null }) {
   const retry = () => void triage.last?.retry?.().catch(() => triage.setLast({ text: t.failed }));
 
   useKeys(root, (e) => {
-    if (managing || agents) return;
+    if (managing || greeting || agents) return;
     if (command(e) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       search.current?.focus();
@@ -417,6 +423,18 @@ export function Window({ initial = null }: { initial?: string | null }) {
               {t.restingUntil(dayLabel(restEnds(now), now, lang, t))}
             </p>
           )}
+          {native && api.sielio && (
+            <button
+              type="button"
+              className="me"
+              title={person?.email}
+              aria-label={person ? `${es ? 'Cuenta de Sielio' : 'Sielio account'}, ${person.name}` : es ? 'Crear cuenta de Sielio' : 'Create account for Sielio'}
+              onClick={() => setGreeting(true)}
+            >
+              <Face person={person} />
+              <span>{person?.name ?? (es ? 'Crear cuenta' : 'Create account')}</span>
+            </button>
+          )}
         </nav>
         {native && api.agentClients && <Agents
           ref={desk}
@@ -458,6 +476,9 @@ export function Window({ initial = null }: { initial?: string | null }) {
           </div> : <p className="none">{es ? 'Aquí verás la conversación que elijas.' : 'Your selected conversation will appear here.'}</p>) : conv}
         </section></>}
       </div>
+      {greeting && api.sielio && (
+        <Sielio act={api.sielio} person={person} onPerson={setPerson} onClose={() => setGreeting(false)} />
+      )}
       {managing && api.manageSource && snapshot && (
         <Connections
           manage={api.manageSource}

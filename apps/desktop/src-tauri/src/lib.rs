@@ -39,6 +39,7 @@ pub fn run() {
             agents::agent_close,
             inbox::manage_source,
             inbox::oauth_clients,
+            inbox::sielio,
             inbox::snapshot,
             inbox::conversation,
             inbox::reply,

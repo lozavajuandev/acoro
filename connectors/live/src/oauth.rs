@@ -157,17 +157,12 @@ impl Client {
         Ok(url)
     }
     pub async fn authorize(&self, provider: Provider, target: &str) -> Result<Tokens> {
-        let listener = TcpListener::bind((
-            "127.0.0.1",
-            match provider {
-                Provider::Slack => 49371,
-                Provider::Mattermost => 49372,
-                _ => 0,
-            },
-        ))
-        .await
-        .map_err(|_| "port")?;
-        let port = listener.local_addr().map_err(|_| "port")?.port();
+        let (listener, port) = listen(match provider {
+            Provider::Slack => 49371,
+            Provider::Mattermost => 49372,
+            _ => 0,
+        })
+        .await?;
         let redirect = match provider {
             Provider::Slack => format!("http://localhost:{port}/callback"),
             Provider::Mattermost => super::mattermost::REDIRECT.to_owned(),
@@ -254,15 +249,24 @@ fn tokens(provider: Provider, data: &Value) -> Result<Tokens> {
 }
 
 #[cfg(not(test))]
-fn open(url: &str) -> Result<()> {
+pub(super) fn open(url: &str) -> Result<()> {
     webbrowser::open(url).map_err(|_| "browser")
 }
 #[cfg(test)]
-use crate::e2e::browser as open;
+pub(super) use crate::e2e::browser as open;
+
+/// Waits for the browser on this computer only. Port 0 takes any that is free.
+pub(super) async fn listen(port: u16) -> Result<(TcpListener, u16)> {
+    let listener = TcpListener::bind(("127.0.0.1", port))
+        .await
+        .map_err(|_| "port")?;
+    let port = listener.local_addr().map_err(|_| "port")?.port();
+    Ok((listener, port))
+}
 
 /// Browsers open connections they never use and any program can knock on the port, so each
 /// visitor is answered on its own and none makes the real redirect wait.
-async fn receive(listener: TcpListener, redirect: &str, state: &str) -> Result<String> {
+pub(super) async fn receive(listener: TcpListener, redirect: &str, state: &str) -> Result<String> {
     let mut visitors = tokio::task::JoinSet::new();
     loop {
         tokio::select! {

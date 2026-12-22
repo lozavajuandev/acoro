@@ -26,7 +26,7 @@ use tokio_rustls::{TlsAcceptor, rustls};
 use url::Url;
 use vault::Memory;
 
-const HOSTS: [&str; 11] = [
+const HOSTS: [&str; 12] = [
     "mm.test",
     "evil.test",
     "slack.com",
@@ -38,7 +38,9 @@ const HOSTS: [&str; 11] = [
     "api.openai.com",
     "api.anthropic.com",
     "imap.gmail.com",
+    SIELIO,
 ];
+const SIELIO: &str = "sielio-account.sielio.workers.dev";
 const MM: &str = "https://mm.test";
 
 // ---------------------------------------------------------------- the hostile internet
@@ -258,7 +260,41 @@ fn web(hit: &Hit) -> Reply {
         }
         ("chat.googleapis.com" | "graph.microsoft.com", _) => workspace(hit, path),
         ("api.openai.com" | "api.anthropic.com", _) => model(hit),
+        (SIELIO, _) => sielio(hit, path),
         _ => reply(404, "{}"),
+    }
+}
+/// The open sessions of the suite's account: whose they are and what the service answers.
+static SESSIONS: LazyLock<StdMutex<HashMap<String, (u16, &str)>>> =
+    LazyLock::new(StdMutex::default);
+fn sielio(hit: &Hit, path: &str) -> Reply {
+    let mut sessions = SESSIONS.lock().unwrap();
+    let person = |name: &str| json!({"id":"1","name":name,"email":"sample@example.invalid"});
+    if path == "/v1/token" {
+        let body = hit.json();
+        let text = |key: &str| body[key].as_str().unwrap().to_owned();
+        let grant = WORLD.grants.lock().unwrap().remove(&text("code"));
+        let challenge =
+            PkceCodeChallenge::from_code_verifier_sha256(&PkceCodeVerifier::new(text("verifier")));
+        if !grant.is_some_and(|g| {
+            g.client == "inbox"
+                && g.redirect == text("redirect_uri")
+                && g.challenge == challenge.as_str()
+        }) {
+            return reply(400, "");
+        }
+        let token = format!("{:064x}", getrandom::u64().unwrap());
+        sessions.insert(token.clone(), (200, "Sample"));
+        return ok(json!({"token":token,"account":person("Sample")}));
+    }
+    match (hit.method.as_str(), path, sessions.get(&hit.token)) {
+        ("GET", "/v1/account", Some((200, name))) => ok(person(name)),
+        ("DELETE", "/v1/session", Some((200, _))) => {
+            sessions.remove(&hit.token);
+            reply(204, "")
+        }
+        (_, _, Some((status, _))) => reply(*status, ""),
+        _ => reply(401, ""),
     }
 }
 fn exchange(hit: &Hit) -> Reply {
@@ -629,8 +665,12 @@ pub(crate) fn browser(url: &str) -> Result<()> {
     let url = Url::parse(url).unwrap();
     assert_eq!(url.scheme(), "https");
     let q: HashMap<_, _> = url.query_pairs().into_owned().collect();
-    assert_eq!(q["code_challenge_method"], "S256");
-    let client = q["client_id"].clone();
+    let client = if url.host_str() == Some(SIELIO) {
+        q["app"].clone()
+    } else {
+        assert_eq!(q["code_challenge_method"], "S256");
+        q["client_id"].clone()
+    };
     let back = Url::parse(&q["redirect_uri"]).unwrap();
     let code = format!("code-{:x}", getrandom::u64().unwrap());
     WORLD.grants.lock().unwrap().insert(
@@ -2009,4 +2049,86 @@ async fn accounts_never_see_each_other() {
             assert!(!data.windows(secret.len()).any(|w| w == secret.as_bytes()));
         }
     }
+}
+
+// ---------------------------------------------------------------- the account of the suite
+
+fn stored(vault: &Memory) -> Option<String> {
+    let raw = vault.read("sielio").unwrap()?;
+    Some(String::from_utf8(raw.to_vec()).unwrap())
+}
+
+#[tokio::test]
+async fn the_suite_account_signs_in_follows_the_web_and_leaves() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Arc::new(Memory::default());
+    let open = || Sielio::open_with(dir.path(), vault.clone());
+    let sielio = open();
+    assert_eq!(sielio.person().await, None);
+    assert_eq!(sielio.check().await, Ok(None));
+
+    let person = sielio.enter().await.unwrap();
+    assert_eq!(
+        (person.name.as_str(), person.email.as_str()),
+        ("Sample", "sample@example.invalid")
+    );
+    let token = stored(&vault).unwrap();
+    let file = dir.path().join("sielio.json");
+    assert!(!std::fs::read_to_string(&file).unwrap().contains(&token));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    // It stays after a restart, and a new name on the web arrives.
+    let sielio = open();
+    assert_eq!(sielio.person().await, Some(person.clone()));
+    let answers = |status, name| {
+        SESSIONS
+            .lock()
+            .unwrap()
+            .insert(token.clone(), (status, name))
+    };
+    answers(200, "New name");
+    assert_eq!(sielio.check().await.unwrap().unwrap().name, "New name");
+    assert_eq!(open().person().await.unwrap().name, "New name");
+    // A service that does not answer signs nobody out.
+    answers(503, "New name");
+    assert_eq!(sielio.check().await, Err("network"));
+    assert!(sielio.person().await.is_some());
+    // Closed from the web.
+    answers(401, "New name");
+    assert_eq!(sielio.check().await, Err("closed"));
+    assert_eq!(sielio.person().await, None);
+    assert_eq!((stored(&vault), file.exists()), (None, false));
+
+    // Leaving closes the session at the other end too.
+    sielio.enter().await.unwrap();
+    let token = stored(&vault).unwrap();
+    open().leave().await.unwrap();
+    assert_eq!((stored(&vault), file.exists()), (None, false));
+    for _ in 0..100 {
+        if !SESSIONS.lock().unwrap().contains_key(&token) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the session is still open");
+}
+
+#[tokio::test]
+async fn a_cancelled_or_repeated_sign_in_leaves_one_session_at_most() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = Arc::new(Memory::default());
+    let sielio = Sielio::open_with(dir.path(), vault.clone());
+    let (entered, ()) = tokio::join!(biased; sielio.enter(), sielio.cancel());
+    assert_eq!(entered, Err("cancelled"));
+    assert_eq!((stored(&vault), sielio.person().await), (None, None));
+
+    let (first, second) = tokio::join!(biased; sielio.enter(), sielio.enter());
+    assert_eq!(first, Err("cancelled"));
+    assert_eq!(sielio.person().await, second.ok());
+    assert!(stored(&vault).is_some());
 }

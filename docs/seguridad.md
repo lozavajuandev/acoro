@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Pruebas de ataque y defensa
 
-`connectors/live/src/e2e.rs` levanta en el equipo un servidor que hace de Slack, Google, Microsoft, Mattermost, OpenAI, Anthropic e IMAP de Gmail. Los conectores usan sus URL y su política TLS de producción, pero en las pruebas esos nombres apuntan al servidor local. Las sesiones de Claude Code y Codex salen de programas y carpetas de prueba. No se usa ninguna cuenta real ni sale tráfico del equipo. El código del laboratorio no forma parte de la app.
+`connectors/live/src/e2e.rs` levanta en el equipo un servidor que hace de Slack, Google, Microsoft, Mattermost, OpenAI, Anthropic, IMAP de Gmail y la cuenta de Sielio. Los conectores usan sus URL y su política TLS de producción, pero en las pruebas esos nombres apuntan al servidor local. Las sesiones de Claude Code y Codex salen de programas y carpetas de prueba. No se usa ninguna cuenta real ni sale tráfico del equipo. El código del laboratorio no forma parte de la app.
 
 ```sh
 cargo test -p acoro-connector-live e2e
@@ -27,6 +27,7 @@ CI las ejecuta con el resto de las pruebas.
 | Contenido | Nombre prestado, caracteres que ocultan o invierten texto, fecha futura | Marca «(bot)», limpieza en el núcleo y fecha limitada a la hora de recepción |
 | Aprobaciones | Comando con caracteres invisibles | Se escriben a la vista, como `⟨U+202E⟩` |
 | Ventanas | HTML o enlaces de un mensaje o de la terminal | React no interpreta HTML, CSP estricta y navegación limitada a la propia app |
+| Cuenta de Sielio | Entrada repetida o cancelada, sesión cerrada en la web, servicio caído | Solo cuenta el último intento. La sesión cerrada se olvida, y sin conexión nadie pierde la suya |
 | Envío | Fallo del proveedor después de enviar | Queda sin confirmar y no se repite |
 | Datos | Lectura de los archivos, mezcla de cuentas | SQLCipher, credenciales en el Llavero y cada token solo en su servidor |
 

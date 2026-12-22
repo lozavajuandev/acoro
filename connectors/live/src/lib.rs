@@ -8,6 +8,8 @@ mod gmail;
 mod http;
 mod mattermost;
 mod oauth;
+mod person;
+pub use person::{Person, Sielio};
 mod vault;
 mod workspace;
 use acoro_core::{

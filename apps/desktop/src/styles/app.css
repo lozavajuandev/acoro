@@ -144,6 +144,16 @@ button.line:hover { background: var(--raise); }
 .side button em { margin-left: auto; color: var(--muted); font-style: normal; font-weight: 500; font-variant-numeric: tabular-nums; }
 .slot { display: grid; flex: none; place-items: center; width: 16px; height: 16px; }
 .side .resting { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 14px 8px 2px; color: var(--muted); font-size: 12px; }
+/* Who is in, at the foot, like in the other apps of the suite. */
+.side .me { flex: none; gap: 6px; min-height: 38px; margin-top: auto; }
+.side .resting + .me { margin-top: 6px; }
+.side .me > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.face { display: grid; flex: none; place-items: center; width: 24px; height: 24px; margin-left: -4px; border: 1px solid var(--line); border-radius: 50%; background: var(--plate); color: var(--ink); font-size: 11px; font-weight: 600; }
+.whoami { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.whoami .face { width: 36px; height: 36px; margin: 0; background: var(--raise); font-size: 14px; }
+.whoami div { min-width: 0; -webkit-user-select: text; user-select: text; }
+.whoami b, .whoami div span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.whoami div span { color: var(--muted); }
 .listcol { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
 .list { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; }
 .list .ghead { position: sticky; top: 0; z-index: 1; }

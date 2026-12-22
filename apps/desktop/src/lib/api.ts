@@ -31,11 +31,21 @@ export interface Origin {
   reply: boolean;
 }
 
+/** Who is in with the account of the Sielio suite. */
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+}
+export type SielioAction = 'read' | 'enter' | 'cancel' | 'check' | 'leave' | 'manage';
+
 export interface Api {
   onRooms?(cb: (rooms: [string, string][]) => void): () => void;
   agentClients?(): Promise<Clients>;
   oauthClients?(): Promise<Partial<Record<Provider, string | null>>>;
   manageSource?(input: SourceRequest): Promise<void>;
+  /** The optional account of the suite. It answers who is in after the action. */
+  sielio?(action: SielioAction): Promise<Person | null>;
   origin?(id: string): Promise<Origin>;
   /** Shell: show the app that runs an agent session. */
   openOrigin?(id: string): Promise<void>;
@@ -93,6 +103,7 @@ async function tauriApi(): Promise<Api> {
     agentClients: () => invoke('agent_clients'),
     oauthClients: () => invoke('oauth_clients'),
     manageSource: (input) => invoke('manage_source', { ...input }),
+    sielio: (action) => invoke('sielio', { action }),
     origin: (id) => invoke('origin', { id }),
     openOrigin: (id) => invoke('open_origin', { id }),
     snapshot: () => invoke('snapshot'),

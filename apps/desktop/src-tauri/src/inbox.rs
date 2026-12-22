@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Local encrypted sources and an explicitly separate fictional demo.
-use acoro_connector_live::{Connections, Provider};
+use acoro_connector_live::{Connections, Person, Provider, Sielio};
 
 use std::io::Write;
 use std::path::Path;
@@ -35,6 +35,7 @@ pub fn start(app: &AppHandle) -> anyhow::Result<()> {
         let (sources,inbox)=tauri::async_runtime::block_on(Connections::open(&dir))
             .map_err(|kind|anyhow::anyhow!("Cannot open the encrypted inbox ({kind}). Check the system keyring and close other instances."))?;
         app.manage(sources);
+        app.manage(Sielio::open(&dir));
         // The agents work on their own: their lamps follow them without being asked.
         let handle = app.clone();
         tauri::async_runtime::spawn(async move { handle.state::<Connections>().follow().await });
@@ -267,6 +268,29 @@ pub async fn manage_source(
         "disconnect" => sources.remove(&inbox, provider).await,
         _ => Err("invalid"),
     }
+}
+
+/// The account of the Sielio suite, optional and apart from the sources. The views only learn the
+/// name and the email.
+#[tauri::command]
+pub async fn sielio(
+    window: tauri::WebviewWindow,
+    action: String,
+) -> Result<Option<Person>, &'static str> {
+    if window.label() != crate::window::LABEL {
+        return Err("invalid");
+    }
+    let account = window.try_state::<Sielio>().ok_or("demo")?;
+    match action.as_str() {
+        "read" => {}
+        "enter" => return account.enter().await.map(Some),
+        "cancel" => account.cancel().await,
+        "check" => return account.check().await,
+        "leave" => account.leave().await?,
+        "manage" => account.manage()?,
+        _ => return Err("invalid"),
+    }
+    Ok(account.person().await)
 }
 
 mod key {
