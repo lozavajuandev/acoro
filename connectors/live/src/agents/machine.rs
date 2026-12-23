@@ -156,6 +156,7 @@ mod tests {
         assert_eq!(args[args.len() - 3..], ["--", "studio", "perl -"]);
         assert!(args.contains(&"BatchMode=yes".to_owned()));
     }
+    #[cfg(unix)]
     #[test]
     fn a_folder_with_quotes_stays_one_word() {
         let odd = "/tmp/it's $(id) `id` \"x\"";

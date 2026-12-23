@@ -2052,7 +2052,12 @@ async fn accounts_never_see_each_other() {
     assert!(prompt.body.contains("Kiwi") && !prompt.body.contains("Papaya"));
     // Nothing readable on disk while everything is open.
     for file in std::fs::read_dir(desk.dir.path()).unwrap() {
-        let data = std::fs::read(file.unwrap().path()).unwrap();
+        let path = file.unwrap().path();
+        // Windows lets nobody read these two while the inbox is open. They hold no text.
+        if cfg!(windows) && (path.ends_with("inbox.lock") || path.ends_with("inbox.db-shm")) {
+            continue;
+        }
+        let data = std::fs::read(path).unwrap();
         for secret in ["Papaya", "Kiwi", "mm-alone", "slack-alone", "openai-alone"] {
             assert!(!data.windows(secret.len()).any(|w| w == secret.as_bytes()));
         }
