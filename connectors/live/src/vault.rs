@@ -150,7 +150,7 @@ impl Connections {
 }
 
 #[cfg(test)]
-pub(crate) use tests::Memory;
+pub(crate) use tests::{Memory, reopen};
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,6 +187,17 @@ mod tests {
             self.0.lock().unwrap().remove(name);
             Ok(())
         }
+    }
+    /// Opens an inbox that was just closed. A program that another test is starting keeps a copy
+    /// of the lock until it runs, so this waits for a moment.
+    pub(crate) async fn reopen(dir: &Path, vault: Arc<Memory>) -> Result<(Connections, Inbox)> {
+        for _ in 0..100 {
+            match Connections::open_with(dir, vault.clone()).await {
+                Err("locked") => tokio::time::sleep(std::time::Duration::from_millis(20)).await,
+                opened => return opened,
+            }
+        }
+        Err("locked")
     }
     #[test]
     #[ignore = "requires a local unlocked OS credential store"]
@@ -255,22 +266,19 @@ mod tests {
                 assert!(!data.windows(marker.len()).any(|s| s == marker.as_bytes()));
             }
         }
-        let (sources, inbox) = Connections::open_with(path, vault.clone()).await.unwrap();
+        let (sources, inbox) = reopen(path, vault.clone()).await.unwrap();
         assert_eq!(inbox.search("Apricot", 10).await.unwrap().len(), 1);
         sources.remove(&inbox, p).await.unwrap();
         assert!(vault.read("live-slack").unwrap().is_none());
         drop(inbox);
         drop(sources);
-        let (sources, inbox) = Connections::open_with(path, vault.clone()).await.unwrap();
+        let (sources, inbox) = reopen(path, vault.clone()).await.unwrap();
         assert!(inbox.search("Apricot", 10).await.unwrap().is_empty());
         assert!(inbox.snapshot().await.unwrap().sources.is_empty());
         drop(sources);
         drop(inbox);
         vault.delete("database").unwrap();
-        assert!(matches!(
-            Connections::open_with(path, vault.clone()).await,
-            Err("vault")
-        ));
+        assert!(matches!(reopen(path, vault.clone()).await, Err("vault")));
         assert!(vault.read("database").unwrap().is_none());
     }
 }

@@ -65,10 +65,10 @@ impl Machine {
     }
     pub fn command(&self, program: &str) -> Command {
         let line = with_paths(program);
-        #[cfg(not(test))]
+        #[cfg(not(all(test, unix)))]
         let home = std::env::home_dir();
         // In the tests a computer is a folder of this one.
-        #[cfg(test)]
+        #[cfg(all(test, unix))]
         let home = e2e::home(&self.0);
         let (program, args) = match cfg!(test) && home.is_some() {
             true => Self(HERE.into()).shell(&line, false),

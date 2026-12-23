@@ -14,7 +14,6 @@ use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
 use std::{
     io::{Read as _, Write as _},
     net::SocketAddr,
-    path::PathBuf,
     sync::{LazyLock, Mutex as StdMutex},
     time::{Duration, Instant},
 };
@@ -131,6 +130,9 @@ fn certificates() -> (TlsAcceptor, Vec<u8>) {
         params
     };
     let mut root = dated(vec![]);
+    // With the same name in both, OpenSSL takes the leaf for a self-signed certificate.
+    root.distinguished_name
+        .push(rcgen::DnType::CommonName, "Test authority");
     root.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     let root_key = KeyPair::generate().unwrap();
     let ca = root.self_signed(&root_key).unwrap();
@@ -511,7 +513,9 @@ fn mattermost_page(post: &impl Fn(&str, &str, i64) -> Value, chat: &str) -> Valu
     }
 }
 fn slack(hit: &Hit, path: &str) -> Reply {
-    let ts = |ago: i64| format!("{}.000100", (now() - ago) / 1000);
+    // The time of a message is its name here, so it must be the same in every answer.
+    static START: LazyLock<i64> = LazyLock::new(now);
+    let ts = |ago: i64| format!("{}.000100", (*START - ago) / 1000);
     match path {
         "/api/auth.test" => ok(json!({"ok":true,"user_id":"UME","team_id":"T1"})),
         "/api/users.conversations" => ok(json!({"ok":true,"channels":[
@@ -686,9 +690,9 @@ pub(crate) fn browser(url: &str) -> Result<()> {
         let port = back.port().unwrap();
         let host = format!("{}:{port}", back.host_str().unwrap());
         let knock = |text: String| {
-            let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-            s.write_all(text.as_bytes()).unwrap();
-            s
+            let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+            s.write_all(text.as_bytes()).ok()?;
+            Some(s)
         };
         let get = |query: &str, host: &str| {
             format!(
@@ -714,7 +718,10 @@ pub(crate) fn browser(url: &str) -> Result<()> {
             format!("state={state}&code={code}")
         };
         let mut page = String::new();
-        let _ = knock(get(&query, &host)).read_to_string(&mut page);
+        // The app may have stopped waiting: the person cancelled.
+        if let Some(mut last) = knock(get(&query, &host)) {
+            let _ = last.read_to_string(&mut page);
+        }
         assert!(!page.contains(&code));
     });
     Ok(())
@@ -750,9 +757,7 @@ impl Desk {
             inbox,
         } = self;
         drop((sources, inbox));
-        let (sources, inbox) = Connections::open_with(dir.path(), vault.clone())
-            .await
-            .unwrap();
+        let (sources, inbox) = vault::reopen(dir.path(), vault.clone()).await.unwrap();
         Self {
             dir,
             vault,
@@ -1238,7 +1243,10 @@ async fn a_revoked_account_signs_in_again_and_keeps_its_history() {
 #[cfg(unix)]
 mod sessions {
     use super::*;
-    use std::{os::unix::fs::PermissionsExt, path::Path};
+    use std::{
+        os::unix::fs::PermissionsExt,
+        path::{Path, PathBuf},
+    };
 
     /// A computer with both agents: their programs answer from files, and nothing else is there.
     pub(super) struct Computer {
